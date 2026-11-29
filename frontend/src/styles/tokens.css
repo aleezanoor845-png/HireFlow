@@ -1,0 +1,19 @@
+:root {
+  font-family: 'Inter', 'Segoe UI', sans-serif;
+  color: #17343b;
+  background: #f7f4ec;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --abyss-ink: #17343b;
+  --deep-tide: #24545a;
+  --ocean-teal: #267c78;
+  --sea-glass: #a9d6c8;
+  --mist-aqua: #e3f1ec;
+  --warm-shell: #f7f4ec;
+  --paper-white: #fffefa;
+  --muted-gold: #c59655;
+  --coral-clay: #c97962;
+  --slate: #66777a;
+  --line: #e5e3d8;
+  --shadow-soft: 0 12px 32px rgb(23 52 59 / 7%);
+}

@@ -1,0 +1,89 @@
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { CandidateProfileService } from './services/candidate-profile.service';
+import { CandidateSkillService } from './services/candidate-skill.service';
+import { CandidatePlatformPort, CANDIDATE_PLATFORM, JobSearch } from './platform/candidate-platform.port';
+import { UpdateCandidateProfileDto } from './dto/update-candidate-profile.dto';
+import { ConfigService } from '@nestjs/config';
+
+@Injectable()
+export class CandidateService {
+  constructor(
+    private readonly profiles: CandidateProfileService,
+    private readonly skills: CandidateSkillService,
+    @Inject(CANDIDATE_PLATFORM) private readonly platform: CandidatePlatformPort,
+    private readonly config: ConfigService,
+  ) {}
+
+  getProfile(userId: string) { return this.profiles.getProfile(userId); }
+  updateProfile(userId: string, dto: UpdateCandidateProfileDto) { return this.profiles.updateProfile(userId, dto); }
+  listSkillCatalog() { return this.skills.listCatalog(); }
+  listSkills(userId: string) { return this.skills.list(userId); }
+  addSkill(userId: string, skillId: string) { return this.skills.add(userId, skillId); }
+  removeSkill(userId: string, skillId: string) { return this.skills.remove(userId, skillId); }
+  searchJobs(query: JobSearch) { return this.platform.searchJobs(query); }
+  async getJob(jobId: string) {
+    const job = await this.platform.getJob(jobId);
+    if (!job) throw new NotFoundException('This vacancy is no longer available.');
+    return job;
+  }
+  async apply(userId: string, jobId: string) {
+    const job = await this.getJob(jobId);
+    if (new Date(job.deadline).getTime() < Date.now()) throw new NotFoundException('Applications for this vacancy have closed.');
+    await this.profiles.getProfile(userId);
+    return this.platform.submitApplication(userId, job);
+  }
+  listApplications(userId: string) { return this.platform.listApplications(userId); }
+  async getApplication(userId: string, applicationId: string) {
+    const application = await this.platform.getApplication(userId, applicationId);
+    if (!application) throw new NotFoundException('Application not found.');
+    return application;
+  }
+  getInterviews(userId: string) { return this.platform.listInterviews(userId); }
+  async getDashboard(userId: string, candidateName?: string) {
+    const [profile, skills, applications, interviews, activity] = await Promise.all([
+      this.profiles.getProfile(userId),
+      this.skills.list(userId),
+      this.platform.listApplications(userId),
+      this.platform.listInterviews(userId),
+      this.platform.listActivity(userId),
+    ]);
+    const terminalStatuses = ['hired', 'rejected', 'withdrawn'];
+    const activeApplications = applications.filter(
+      (application) => !terminalStatuses.includes(application.status.toLowerCase()),
+    );
+    const lastUpdatedAt = (application: (typeof applications)[number]) =>
+      new Date(application.history.at(-1)?.changedAt ?? application.submittedAt).getTime();
+    const currentApplication = [...activeApplications].sort((a, b) => lastUpdatedAt(b) - lastUpdatedAt(a))[0] ?? null;
+
+    return {
+      profileCompletion: profile.completion,
+      candidateName: candidateName ?? null,
+      stats: {
+        totalApplications: applications.length,
+        interviews: interviews.length,
+        inProgress: activeApplications.length,
+      },
+      currentApplication,
+      recentActivity: activity,
+      upcomingInterviews: [...interviews].sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+      skillCount: skills.length,
+      monthlyApplications: this.monthlyApplicationCounts(applications),
+      developmentData: this.config.get('CANDIDATE_DEMO_ADAPTERS') === 'true',
+    };
+  }
+
+  private monthlyApplicationCounts(applications: Awaited<ReturnType<CandidatePlatformPort['listApplications']>>) {
+    const now = new Date();
+    return Array.from({ length: 6 }, (_, index) => {
+      const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (5 - index), 1));
+      const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+      return {
+        month: new Intl.DateTimeFormat('en', { month: 'short', timeZone: 'UTC' }).format(date),
+        count: applications.filter((application) => {
+          const submitted = new Date(application.submittedAt);
+          return `${submitted.getUTCFullYear()}-${String(submitted.getUTCMonth() + 1).padStart(2, '0')}` === key;
+        }).length,
+      };
+    });
+  }
+}
