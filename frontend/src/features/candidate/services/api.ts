@@ -39,6 +39,7 @@ export const candidateApi = {
     const body = new FormData(); body.append('file', file);
     return request<CandidateProfile['cv']>('/candidate/me/cv', { method: 'POST', body });
   },
+  removeCv: () => request<{ removed: boolean }>('/candidate/me/cv', { method: 'DELETE' }),
   downloadCv: async () => {
     const headers = new Headers(); const token = tokenProvider();
     if (token) headers.set('Authorization', `Bearer ${token}`);

@@ -20,21 +20,21 @@ export function EmptyState({ title, body, action }: { title: string; body: strin
 }
 
 export function CandidateCurrent({ application, compact = false }: { application: CandidateApplication | null; compact?: boolean }) {
-  const stages = ['Applied', 'Under Review', 'Shortlisted', 'Interview Scheduled', 'Decision'];
   const current = application?.status ?? '';
-  let active = stages.findIndex((stage) => stage.toLowerCase() === current.toLowerCase());
-  if (active < 0) {
-    const status = current.toLowerCase();
-    active = status.includes('review') ? 1 : status.includes('shortlist') ? 2 : status.includes('interview') ? 3 : ['hired', 'rejected', 'withdrawn'].includes(status) || status.includes('decision') || status.includes('offer') ? 4 : 0;
-  }
-  return <div className={`candidate-current ${compact ? 'current-compact' : ''}`} role="group" aria-label={`Application journey. Current stage: ${current || 'No active application'}`}>
-    <div className="current-track">
-      {stages.map((stage, index) => <div className={`current-step ${index < active ? 'is-complete' : ''} ${index === active ? 'is-current' : ''}`} key={stage}>
-        <span className="current-node">{index < active ? <Check size={13} /> : index + 1}</span><span className="current-label">{stage}</span>
-        {index < stages.length - 1 && <span className={`current-line ${index < active ? 'line-complete' : ''}`} aria-hidden="true" />}
+  const history = application
+    ? [...application.history].sort((first, second) => first.changedAt.localeCompare(second.changedAt))
+    : [];
+  const stages = history.length ? history.map((event) => event.stage) : current ? [current] : [];
+
+  return <div className={`candidate-current ${compact ? 'current-compact' : ''}`} role="group" aria-label={application ? `Recorded application stages. Current status: ${current}` : 'No application stages yet'}>
+    {stages.length ? <div className="current-track">
+      {stages.map((stage, index) => <div className={`current-step ${index < stages.length - 1 ? 'is-complete' : 'is-current'}`} key={history[index]?.id ?? `${stage}-${index}`}>
+        <span className="current-node" aria-current={index === stages.length - 1 ? 'step' : undefined}>{index < stages.length - 1 ? <Check size={13} /> : index + 1}</span><span className="current-label">{stage}</span>
+        {index < stages.length - 1 && <span className="current-line line-complete" aria-hidden="true" />}
       </div>)}
-    </div>
-    {application && !compact && <div className="current-caption"><span className="status-pulse" />{current} · {application.jobTitle} at {application.companyName}</div>}
+    </div> : <p className="current-empty">Your recorded application stages will appear here after you apply.</p>}
+    {application && !compact && <div className="current-caption"><span className="status-pulse" />Current status · {current} · {application.jobTitle} at {application.companyName}</div>}
+    {application && history.length === 0 && <p className="current-history-note">Stage history is not available for this application yet.</p>}
   </div>;
 }
 
@@ -49,7 +49,7 @@ export function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {
     <h3>{job.title}</h3><p className="company-name">{job.companyName}</p>
     <div className="job-meta"><span><MapPin size={14} />{job.location}</span><span>{job.workMode}</span><span>{job.employmentType}</span></div>
     <div className="skill-list">{job.requiredSkills.slice(0, 4).map((skill) => <span className="skill-chip" key={skill}>{skill}</span>)}</div>
-    <button className="text-action" onClick={onOpen}>Explore role <ArrowUpRight size={15} /></button>
+    <button type="button" className="text-action" onClick={onOpen}>Explore role <ArrowUpRight size={15} /></button>
   </article>;
 }
 

@@ -36,4 +36,30 @@ describe('CandidateService dashboard summary', () => {
     expect(dashboard.currentApplication?.id).toBe('recent-active');
     expect(dashboard.developmentData).toBe(false);
   });
+
+  it('keeps the latest closed application visible and counts only upcoming interviews', async () => {
+    const profile = { getProfile: jest.fn().mockResolvedValue({ completion: 20 }) };
+    const skills = { list: jest.fn().mockResolvedValue([]) };
+    const application = {
+      id: 'rejected-app', jobId: 'job-1', jobTitle: 'Designer', companyName: 'Harbor',
+      status: 'Rejected', submittedAt: '2026-10-01T10:00:00.000Z',
+      history: [{ id: 'stage-1', stage: 'Rejected', note: null, changedAt: '2026-10-04T10:00:00.000Z' }],
+    };
+    const platform = {
+      listApplications: jest.fn().mockResolvedValue([application]),
+      listInterviews: jest.fn().mockResolvedValue([
+        { id: 'upcoming', applicationId: 'rejected-app', jobTitle: 'Designer', companyName: 'Harbor', startsAt: new Date(Date.now() + 86400000).toISOString(), interviewType: 'Video', status: 'Scheduled' },
+        { id: 'cancelled', applicationId: 'rejected-app', jobTitle: 'Designer', companyName: 'Harbor', startsAt: new Date(Date.now() + 172800000).toISOString(), interviewType: 'Video', status: 'Cancelled' },
+        { id: 'past', applicationId: 'rejected-app', jobTitle: 'Designer', companyName: 'Harbor', startsAt: new Date(Date.now() - 86400000).toISOString(), interviewType: 'Video', status: 'Completed' },
+      ]),
+      listActivity: jest.fn().mockResolvedValue([]),
+    };
+    const service = new CandidateService(profile as never, skills as never, platform as never, { get: () => 'false' } as never);
+
+    const dashboard = await service.getDashboard('candidate-1');
+
+    expect(dashboard.currentApplication?.id).toBe('rejected-app');
+    expect(dashboard.stats.interviews).toBe(1);
+    expect(dashboard.upcomingInterviews.map((interview) => interview.id)).toEqual(['upcoming']);
+  });
 });

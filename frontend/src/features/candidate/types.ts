@@ -9,6 +9,7 @@ export type CandidateProfile = {
   portfolioUrl: string | null;
   cv: { originalName: string; mimeType: string; sizeBytes: number; uploadedAt: string } | null;
   completion: number;
+  completionMilestones: Array<{ key: string; label: string; target: string; complete: boolean }>;
 };
 export type CandidateProfileUpdate = Pick<CandidateProfile,
   'currentTitle' | 'location' | 'phoneNumber' | 'professionalSummary' | 'yearsExperience' | 'linkedinUrl' | 'portfolioUrl'>;

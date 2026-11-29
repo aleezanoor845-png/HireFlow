@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, Req, StreamableFile, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Param, ParseUUIDPipe, Patch, Post, Query, Req, StreamableFile, UploadedFile, UseFilters, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { CandidateService } from './candidate.service';
@@ -7,6 +7,7 @@ import { UpdateCandidateProfileDto } from './dto/update-candidate-profile.dto';
 import { AddCandidateSkillDto } from './dto/add-candidate-skill.dto';
 import { JobSearchDto } from './dto/job-search.dto';
 import { CandidateCvService, MAX_CV_UPLOAD_BYTES } from './services/candidate-cv.service';
+import { CandidateCvUploadFilter } from './filters/candidate-cv-upload.filter';
 
 type RequestWithCandidate = Request & { candidateUserId: string; candidateDisplayName?: string };
 
@@ -25,6 +26,7 @@ export class CandidateController {
   @Delete('me/skills/:skillId') removeSkill(@Req() req: RequestWithCandidate, @Param('skillId', ParseUUIDPipe) skillId: string) { return this.candidates.removeSkill(req.candidateUserId, skillId); }
 
   @Post('me/cv')
+  @UseFilters(CandidateCvUploadFilter)
   @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: MAX_CV_UPLOAD_BYTES, files: 1 } }))
   uploadCv(@Req() req: RequestWithCandidate, @UploadedFile() file: Express.Multer.File) { return this.cvs.upload(req.candidateUserId, file); }
 
@@ -34,6 +36,8 @@ export class CandidateController {
     const cv = await this.cvs.download(req.candidateUserId);
     return new StreamableFile(cv.file, { type: cv.mimeType, disposition: `attachment; filename*=UTF-8''${encodeURIComponent(cv.originalName)}` });
   }
+
+  @Delete('me/cv') removeCv(@Req() req: RequestWithCandidate) { return this.cvs.remove(req.candidateUserId); }
 
   @Get('jobs') jobs(@Query() query: JobSearchDto) { return this.candidates.searchJobs(query); }
   @Get('jobs/:jobId') job(@Param('jobId') jobId: string) { return this.candidates.getJob(jobId); }

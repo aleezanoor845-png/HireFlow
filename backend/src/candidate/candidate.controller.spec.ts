@@ -31,7 +31,7 @@ describe('CandidateController HTTP routes', () => {
       controllers: [CandidateController],
       providers: [
         { provide: CandidateService, useValue: candidates },
-        { provide: CandidateCvService, useValue: { upload: jest.fn(), download: jest.fn() } },
+        { provide: CandidateCvService, useValue: { upload: jest.fn(), download: jest.fn(), remove: jest.fn() } },
         { provide: ConfigService, useValue: { get: (key: string) => key === 'CANDIDATE_DEV_MODE' ? 'true' : key === 'CANDIDATE_DEV_USER_ID' ? candidateId : undefined } },
       ],
     }).compile();
@@ -50,9 +50,55 @@ describe('CandidateController HTTP routes', () => {
     expect(candidates.getProfile).toHaveBeenCalledWith(candidateId);
   });
 
+  it('removes only the authenticated candidate CV', async () => {
+    const cvs = app.get(CandidateCvService);
+    jest.spyOn(cvs, 'remove').mockResolvedValue({ removed: true });
+    await request(app.getHttpServer()).delete('/api/candidate/me/cv').expect(200).expect({ removed: true });
+    expect(cvs.remove).toHaveBeenCalledWith(candidateId);
+  });
+
   it('validates profile updates before calling the service', async () => {
     await request(app.getHttpServer()).patch('/api/candidate/me/profile').send({ yearsExperience: -1 }).expect(400);
     expect(candidates.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ currentTitle: '123456' }],
+    [{ currentTitle: '!!!' }],
+    [{ currentTitle: 'ABCD' }],
+    [{ currentTitle: 'mm' }],
+    [{ location: 'ls' }],
+    [{ location: '####' }],
+    [{ location: '123456' }],
+    [{ professionalSummary: '  ' }],
+    [{ professionalSummary: 'I like design.' }],
+    [{ professionalSummary: 'm(((((((*&&&&&&&222222222222KKKKKKKKKKKKK' }],
+    [{ professionalSummary: 'qwerty keyboard mash' }],
+    [{ phoneNumber: 'letters-only' }],
+    [{ phoneNumber: '+92 123' }],
+    [{ linkedinUrl: 'https://example.com/in/person' }],
+    [{ portfolioUrl: 'javascript:alert(1)' }],
+    [{ yearsExperience: '4' }],
+  ])('rejects invalid profile values %j before persistence', async (payload) => {
+    await request(app.getHttpServer()).patch('/api/candidate/me/profile').send(payload).expect(400);
+    expect(candidates.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it('accepts international profile text and phone values', async () => {
+    candidates.updateProfile.mockResolvedValue({ completion: 40 });
+    await request(app.getHttpServer()).patch('/api/candidate/me/profile').send({
+      currentTitle: 'Student',
+      location: 'Montréal, Canada',
+      professionalSummary: 'I design accessible products and work closely with engineering teams.',
+      phoneNumber: '+44 20 7123 4567',
+      linkedinUrl: 'https://www.linkedin.com/in/alex-rivera',
+      portfolioUrl: 'https://alex.example',
+    }).expect(200);
+    expect(candidates.updateProfile).toHaveBeenCalledWith(candidateId, expect.objectContaining({
+      currentTitle: 'Student',
+      location: 'Montréal, Canada',
+      phoneNumber: '+44 20 7123 4567',
+    }));
   });
 
   it('rejects unknown profile fields', async () => {

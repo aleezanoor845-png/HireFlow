@@ -53,19 +53,27 @@ export class CandidateService {
     );
     const lastUpdatedAt = (application: (typeof applications)[number]) =>
       new Date(application.history.at(-1)?.changedAt ?? application.submittedAt).getTime();
-    const currentApplication = [...activeApplications].sort((a, b) => lastUpdatedAt(b) - lastUpdatedAt(a))[0] ?? null;
+    const latestApplications = [...applications].sort((a, b) => lastUpdatedAt(b) - lastUpdatedAt(a));
+    const currentApplication = [...activeApplications].sort((a, b) => lastUpdatedAt(b) - lastUpdatedAt(a))[0]
+      ?? latestApplications[0]
+      ?? null;
+    const now = Date.now();
+    const upcomingInterviews = interviews
+      .filter((interview) => new Date(interview.startsAt).getTime() >= now
+        && !['cancelled', 'canceled', 'completed', 'declined'].includes(interview.status.toLowerCase()))
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 
     return {
       profileCompletion: profile.completion,
       candidateName: candidateName ?? null,
       stats: {
         totalApplications: applications.length,
-        interviews: interviews.length,
+        interviews: upcomingInterviews.length,
         inProgress: activeApplications.length,
       },
       currentApplication,
       recentActivity: activity,
-      upcomingInterviews: [...interviews].sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+      upcomingInterviews,
       skillCount: skills.length,
       monthlyApplications: this.monthlyApplicationCounts(applications),
       developmentData: this.config.get('CANDIDATE_DEMO_ADAPTERS') === 'true',
