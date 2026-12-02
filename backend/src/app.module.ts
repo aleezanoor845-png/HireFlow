@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { CandidateModule } from './candidate/candidate.module';
+import { AuthModule } from './auth/auth.module';
 import { CandidateProfile } from './candidate/entities/candidate-profile.entity';
 import { CandidateSkill } from './candidate/entities/candidate-skill.entity';
 import { CandidateSchema1795973046000 } from './database/migrations/1795973046000-CandidateSchema';
@@ -29,6 +30,7 @@ import { UsersModule } from './users/users.module';
     }),
     CandidateModule,
     UsersModule,
+    AuthModule,
   ],
 })
 export class AppModule {}

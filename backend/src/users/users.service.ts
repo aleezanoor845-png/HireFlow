@@ -20,4 +20,11 @@ export class UsersService {
       select: { id: true, email: true, fullName: true, role: true, status: true, createdAt: true, updatedAt: true },
     });
   }
+
+  findByEmailForAuthentication(email: string) {
+    return this.users.createQueryBuilder('user')
+      .addSelect('user.passwordHash')
+      .where('user.email = :email', { email: email.trim().toLowerCase() })
+      .getOne();
+  }
 }
