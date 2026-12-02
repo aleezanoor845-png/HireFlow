@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthModule } from '../auth/auth.module';
 import { CandidateController } from './candidate.controller';
 import { CandidateService } from './candidate.service';
 import { CandidateProfile } from './entities/candidate-profile.entity';
@@ -13,7 +14,7 @@ import { CandidateCvService } from './services/candidate-cv.service';
 import { CandidateDemoSkillCatalog } from './platform/candidate-demo-skills';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([CandidateProfile, CandidateSkill])],
+  imports: [TypeOrmModule.forFeature([CandidateProfile, CandidateSkill]), AuthModule],
   controllers: [CandidateController],
   providers: [
     CandidateService,

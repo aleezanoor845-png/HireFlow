@@ -6,6 +6,7 @@ import { CandidateController } from './candidate.controller';
 import { CandidateService } from './candidate.service';
 import { CandidateCvService } from './services/candidate-cv.service';
 import { CandidateIdentityGuard } from './guards/candidate-identity.guard';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 
 describe('CandidateController HTTP routes', () => {
   const candidateId = '3f11df2a-1a30-4d87-8b44-451f8d066001';
@@ -32,7 +33,9 @@ describe('CandidateController HTTP routes', () => {
       providers: [
         { provide: CandidateService, useValue: candidates },
         { provide: CandidateCvService, useValue: { upload: jest.fn(), download: jest.fn(), remove: jest.fn() } },
-        { provide: ConfigService, useValue: { get: (key: string) => key === 'CANDIDATE_DEV_MODE' ? 'true' : key === 'CANDIDATE_DEV_USER_ID' ? candidateId : undefined } },
+        { provide: ConfigService, useValue: { get: (key: string) => key === 'NODE_ENV' ? 'development' : key === 'CANDIDATE_DEV_MODE' ? 'true' : key === 'CANDIDATE_DEV_USER_ID' ? candidateId : undefined } },
+        { provide: JwtAuthGuard, useValue: { canActivate: jest.fn() } },
+        CandidateIdentityGuard,
       ],
     }).compile();
     app = module.createNestApplication();
