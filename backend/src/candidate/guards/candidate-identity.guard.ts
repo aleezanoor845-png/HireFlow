@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { USER_ROLES } from '../../common/roles';
 
 type CandidateRequest = Request & { user?: { id?: string; sub?: string; role?: string; name?: string; displayName?: string }; candidateUserId?: string; candidateDisplayName?: string };
 
@@ -10,7 +11,7 @@ export class CandidateIdentityGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<CandidateRequest>();
     const user = request.user;
     if (user?.id || user?.sub) {
-      if (user.role?.toUpperCase() !== 'CANDIDATE') throw new ForbiddenException('This endpoint is for candidate accounts.');
+      if (user.role?.toUpperCase() !== USER_ROLES.CANDIDATE) throw new ForbiddenException('This endpoint is for candidate accounts.');
       request.candidateUserId = user.id ?? user.sub;
       request.candidateDisplayName = user.displayName ?? user.name;
       return true;

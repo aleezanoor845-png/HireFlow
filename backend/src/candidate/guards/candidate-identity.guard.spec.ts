@@ -1,4 +1,5 @@
 import { ExecutionContext, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import { USER_ROLES } from '../../common/roles';
 import { CandidateIdentityGuard } from './candidate-identity.guard';
 
 describe('CandidateIdentityGuard', () => {
@@ -7,14 +8,14 @@ describe('CandidateIdentityGuard', () => {
 
   it('uses the shared candidate identity and display name', () => {
     const guard = new CandidateIdentityGuard({ get: () => undefined } as never);
-    const request = { user: { id: candidateId, role: 'CANDIDATE', name: 'Aleeza' } };
+    const request = { user: { id: candidateId, role: USER_ROLES.CANDIDATE, name: 'Aleeza' } };
     expect(guard.canActivate(contextFor(request))).toBe(true);
     expect(request).toMatchObject({ candidateUserId: candidateId, candidateDisplayName: 'Aleeza' });
   });
 
-  it('blocks a non-candidate account', () => {
+  it.each([USER_ROLES.RECRUITER, USER_ROLES.INTERVIEWER, USER_ROLES.ADMIN])('blocks a %s account', (role) => {
     const guard = new CandidateIdentityGuard({ get: () => undefined } as never);
-    expect(() => guard.canActivate(contextFor({ user: { id: candidateId, role: 'RECRUITER' } }))).toThrow(ForbiddenException);
+    expect(() => guard.canActivate(contextFor({ user: { id: candidateId, role } }))).toThrow(ForbiddenException);
   });
 
   it('blocks an authenticated identity when its role is missing', () => {
