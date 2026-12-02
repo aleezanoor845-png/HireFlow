@@ -5,6 +5,9 @@ import { CandidateModule } from './candidate/candidate.module';
 import { CandidateProfile } from './candidate/entities/candidate-profile.entity';
 import { CandidateSkill } from './candidate/entities/candidate-skill.entity';
 import { CandidateSchema1795973046000 } from './database/migrations/1795973046000-CandidateSchema';
+import { CreateSharedUsers1795973047000 } from './database/migrations/1795973047000-CreateSharedUsers';
+import { User } from './users/entities/user.entity';
+import { UsersModule } from './users/users.module';
 
 @Module({
   imports: [
@@ -17,14 +20,15 @@ import { CandidateSchema1795973046000 } from './database/migrations/179597304600
         return {
           type: 'postgres' as const,
           url: databaseUrl,
-          entities: [CandidateProfile, CandidateSkill],
-          migrations: [CandidateSchema1795973046000],
+          entities: [CandidateProfile, CandidateSkill, User],
+          migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000],
           synchronize: false,
           migrationsRun: false,
         };
       },
     }),
     CandidateModule,
+    UsersModule,
   ],
 })
 export class AppModule {}
