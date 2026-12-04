@@ -16,7 +16,7 @@ export type CandidateProfileUpdate = Pick<CandidateProfile,
 export type Skill = { id: string; name: string; category: string };
 export type Job = {
   id: string; title: string; companyName: string; location: string; employmentType: string;
-  workMode: string; description: string; requiredSkills: string[]; postedAt: string; deadline: string;
+  workMode: string; description: string; requiredSkills: string[]; postedAt: string; deadline: string | null;
 };
 export type ApplicationHistory = { id: string; stage: string; note: string | null; changedAt: string };
 export type CandidateApplication = {

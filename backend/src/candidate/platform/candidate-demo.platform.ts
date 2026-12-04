@@ -35,7 +35,7 @@ export class CandidateDemoPlatform extends CandidatePlatformPort {
       .filter((job) => !query.location || job.location.toLowerCase().includes(query.location.toLowerCase()))
       .filter((job) => !query.employmentType || job.employmentType === query.employmentType)
       .filter((job) => !query.workMode || job.workMode === query.workMode)
-      .sort((a, b) => query.sort === 'deadline' ? a.deadline.localeCompare(b.deadline) : b.postedAt.localeCompare(a.postedAt));
+      .sort((a, b) => query.sort === 'deadline' ? (a.deadline ?? '').localeCompare(b.deadline ?? '') : b.postedAt.localeCompare(a.postedAt));
     const start = (query.page - 1) * query.limit;
     return { items: jobs.slice(start, start + query.limit), total: jobs.length };
   }

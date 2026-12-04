@@ -5,7 +5,7 @@ export type EmploymentType = 'Full-time' | 'Part-time' | 'Contract' | 'Internshi
 export type CandidateJob = {
   id: string; title: string; companyName: string; location: string; employmentType: EmploymentType;
   workMode: 'Remote' | 'Hybrid' | 'On-site'; description: string; requiredSkills: string[];
-  postedAt: string; deadline: string; status: 'published' | 'closed';
+  postedAt: string; deadline: string | null; status: 'published' | 'closed';
 };
 export type ApplicationStage = { id: string; stage: string; note: string | null; changedAt: string };
 export type CandidateApplication = {

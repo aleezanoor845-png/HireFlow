@@ -28,7 +28,7 @@ export class CandidateService {
   }
   async apply(userId: string, jobId: string) {
     const job = await this.getJob(jobId);
-    if (new Date(job.deadline).getTime() < Date.now()) throw new NotFoundException('Applications for this vacancy have closed.');
+    if (job.deadline && new Date(job.deadline).getTime() < Date.now()) throw new NotFoundException('Applications for this vacancy have closed.');
     await this.profiles.getProfile(userId);
     return this.platform.submitApplication(userId, job);
   }
