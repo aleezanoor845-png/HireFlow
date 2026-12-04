@@ -7,10 +7,30 @@ import { JobDetailPage } from '../features/candidate/pages/JobDetailPage';
 import { ApplicationsPage } from '../features/candidate/pages/ApplicationsPage';
 import { ApplicationDetailPage } from '../features/candidate/pages/ApplicationDetailPage';
 import { InterviewsPage } from '../features/candidate/pages/InterviewsPage';
+import { RecruiterLayout } from '../features/recruiter/components/RecruiterLayout';
+import { RecruiterLoginPage } from '../features/recruiter/pages/RecruiterLoginPage';
+import { RecruiterDashboardPage } from '../features/recruiter/pages/RecruiterDashboardPage';
+import { CompanyWorkspacePage } from '../features/recruiter/pages/CompanyWorkspacePage';
+import { CompanyApplicationsPage } from '../features/recruiter/pages/CompanyApplicationsPage';
+import { CompanyInterviewsPage } from '../features/recruiter/pages/CompanyInterviewsPage';
+import { InterviewerLayout } from '../features/interviews/components/InterviewerLayout';
+import { InterviewerLoginPage } from '../features/interviews/pages/InterviewerLoginPage';
+import { InterviewerSchedulePage } from '../features/interviews/pages/InterviewerSchedulePage';
 
 export function App() {
   return (
     <Routes>
+      <Route path="/recruiter/login" element={<RecruiterLoginPage />} />
+      <Route path="/interviewer/login" element={<InterviewerLoginPage />} />
+      <Route path="/interviewer" element={<InterviewerLayout />}>
+        <Route index element={<InterviewerSchedulePage />} />
+      </Route>
+      <Route path="/recruiter" element={<RecruiterLayout />}>
+        <Route index element={<RecruiterDashboardPage />} />
+        <Route path="companies/:companyId" element={<CompanyWorkspacePage />} />
+        <Route path="companies/:companyId/applications" element={<CompanyApplicationsPage />} />
+        <Route path="companies/:companyId/interviews" element={<CompanyInterviewsPage />} />
+      </Route>
       <Route element={<CandidateLayout />}>
         <Route index element={<DashboardPage />} />
         <Route path="profile" element={<ProfilePage />} />

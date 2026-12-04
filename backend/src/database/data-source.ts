@@ -6,11 +6,23 @@ import { CandidateSkill } from '../candidate/entities/candidate-skill.entity';
 import { CandidateSchema1795973046000 } from './migrations/1795973046000-CandidateSchema';
 import { CreateSharedUsers1795973047000 } from './migrations/1795973047000-CreateSharedUsers';
 import { User } from '../users/entities/user.entity';
+import { Company } from '../recruiter/entities/company.entity';
+import { CompanyMembership } from '../recruiter/entities/company-membership.entity';
+import { Skill } from '../recruiter/entities/skill.entity';
+import { Job } from '../recruiter/entities/job.entity';
+import { JobRequiredSkill } from '../recruiter/entities/job-required-skill.entity';
+import { Application } from '../recruiter/entities/application.entity';
+import { ApplicationStageHistory } from '../recruiter/entities/application-stage-history.entity';
+import { RecruiterPlatform1795973048000 } from './migrations/1795973048000-RecruiterPlatform';
+import { Interview } from '../interviews/entities/interview.entity';
+import { InterviewAssignment } from '../interviews/entities/interview-assignment.entity';
+import { InterviewEvaluation } from '../interviews/entities/interview-evaluation.entity';
+import { InterviewEvaluation1795973049000 } from './migrations/1795973049000-InterviewEvaluation';
 
 export default new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
-  entities: [CandidateProfile, CandidateSkill, User],
-  migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000],
+  entities: [CandidateProfile, CandidateSkill, User, Company, CompanyMembership, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory, Interview, InterviewAssignment, InterviewEvaluation],
+  migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000, RecruiterPlatform1795973048000, InterviewEvaluation1795973049000],
   synchronize: false,
 });
