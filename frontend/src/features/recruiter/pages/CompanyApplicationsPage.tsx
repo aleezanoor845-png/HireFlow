@@ -1,0 +1,42 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Check, UserRound } from 'lucide-react';
+import { Link, useSearchParams, useParams } from 'react-router-dom';
+import { recruiterApi, type Application, type Job } from '../services/api';
+
+const stages = ['UNDER_REVIEW', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'OFFERED', 'HIRED', 'REJECTED'];
+
+export function CompanyApplicationsPage() {
+  const { companyId = '' } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [applications, setApplications] = useState<Application[]>([]);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [error, setError] = useState('');
+  const [savingId, setSavingId] = useState('');
+  const selectedJobId = searchParams.get('jobId') ?? '';
+
+  async function load() {
+    try {
+      const [jobRows, applicationRows] = await Promise.all([recruiterApi.jobs(companyId), recruiterApi.applications(companyId, selectedJobId || undefined)]);
+      setJobs(jobRows);
+      setApplications(applicationRows);
+      setError('');
+    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Applications could not be loaded.'); }
+  }
+
+  useEffect(() => { void load(); }, [companyId, selectedJobId]);
+
+  async function updateStage(application: Application, status: string) {
+    setSavingId(application.id);
+    setError('');
+    try { await recruiterApi.updateStage(companyId, application.id, status); await load(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Application stage could not be updated.'); }
+    finally { setSavingId(''); }
+  }
+
+  return <div className="recruiter-page">
+    <Link className="recruiter-back-link" to={`/recruiter/companies/${companyId}`}><ArrowLeft size={15} /> Company workspace</Link>
+    <div className="recruiter-page-heading"><div><span className="eyebrow">CANDIDATE JOURNEYS</span><h1>Applicant review</h1><p>Review applications and record each stage change.</p></div><label className="application-job-filter">Filter by role<select value={selectedJobId} onChange={(event) => setSearchParams(event.target.value ? { jobId: event.target.value } : {})}><option value="">All roles</option>{jobs.map((job) => <option key={job.id} value={job.id}>{job.title}</option>)}</select></label></div>
+    {error && <div className="recruiter-error" role="alert">{error}</div>}
+    {applications.length ? <div className="recruiter-applications">{applications.map((application) => <article className="recruiter-application surface" key={application.id}><div className="candidate-review-mark"><UserRound size={19} /></div><div className="candidate-review-copy"><span className="eyebrow">{application.jobTitle}</span><h2>{application.candidateName || 'Candidate'}</h2><p>{application.candidateTitle || 'Professional profile'}{application.candidateLocation ? ` · ${application.candidateLocation}` : ''}</p>{application.candidateSummary && <p className="candidate-review-summary">{application.candidateSummary}</p>}<small>Applied {new Date(application.submittedAt).toLocaleDateString()}</small><div className="candidate-history">{application.history.map((item) => <span key={item.id}>{item.newStatus.replaceAll('_', ' ')} · {new Date(item.createdAt).toLocaleDateString()}</span>)}</div></div><div className="candidate-review-actions"><span className={`job-status status-${application.status.toLowerCase()}`}>{application.status.replaceAll('_', ' ')}</span><label>Move to<select disabled={savingId === application.id || ['HIRED', 'REJECTED', 'WITHDRAWN'].includes(application.status)} value="" onChange={(event) => { if (event.target.value) void updateStage(application, event.target.value); }}><option value="">Choose stage</option>{stages.filter((stage) => stage !== application.status).map((stage) => <option key={stage} value={stage}>{stage.replaceAll('_', ' ')}</option>)}</select></label>{savingId === application.id && <small>Saving stage…</small>}<span className="stage-note"><Check size={13} /> Changes are recorded in the application history.</span></div></article>)}</div> : <div className="recruiter-empty surface"><UserRound size={22} /><h3>No applications to review</h3><p>Applications will appear here when candidates apply to your published roles.</p></div>}
+  </div>;
+}
