@@ -3,6 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AuthModule } from '../auth/auth.module';
 import { User } from '../users/entities/user.entity';
 import { CandidateProfile } from '../candidate/entities/candidate-profile.entity';
+import { CandidateSkill } from '../candidate/entities/candidate-skill.entity';
 import { Application } from './entities/application.entity';
 import { ApplicationStageHistory } from './entities/application-stage-history.entity';
 import { Company } from './entities/company.entity';
@@ -16,7 +17,7 @@ import { RecruiterService } from './recruiter.service';
 @Module({
   imports: [
     AuthModule,
-    TypeOrmModule.forFeature([User, CandidateProfile, Company, CompanyMembership, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory]),
+    TypeOrmModule.forFeature([User, CandidateProfile, CandidateSkill, Company, CompanyMembership, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory]),
   ],
   controllers: [RecruiterController],
   providers: [RecruiterService],

@@ -1,9 +1,16 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { CandidateProfileService } from './services/candidate-profile.service';
 import { CandidateSkillService } from './services/candidate-skill.service';
 import { CandidatePlatformPort, CANDIDATE_PLATFORM, JobSearch } from './platform/candidate-platform.port';
 import { UpdateCandidateProfileDto } from './dto/update-candidate-profile.dto';
 import { ConfigService } from '@nestjs/config';
+
+function isMissingInterviewTable(error: unknown) {
+  const queryError = error as { code?: string; driverError?: { code?: string; message?: string } };
+  const code = queryError.driverError?.code ?? queryError.code;
+  const message = queryError.driverError?.message ?? (error instanceof Error ? error.message : '');
+  return code === '42P01' && /relation ["'](?:interviews|interview_assignments|interview_evaluations)["'] does not exist/i.test(message);
+}
 
 @Injectable()
 export class CandidateService {
@@ -38,15 +45,32 @@ export class CandidateService {
     if (!application) throw new NotFoundException('Application not found.');
     return application;
   }
-  getInterviews(userId: string) { return this.platform.listInterviews(userId); }
+  async getInterviews(userId: string) {
+    try {
+      return await this.platform.listInterviews(userId);
+    } catch (error) {
+      if (isMissingInterviewTable(error)) {
+        throw new ServiceUnavailableException('Interview schedules are not available until interview database setup is complete.');
+      }
+      throw error;
+    }
+  }
   async getDashboard(userId: string, candidateName?: string) {
-    const [profile, skills, applications, interviews, activity] = await Promise.all([
+    const [profile, skills, applications, activity] = await Promise.all([
       this.profiles.getProfile(userId),
       this.skills.list(userId),
       this.platform.listApplications(userId),
-      this.platform.listInterviews(userId),
       this.platform.listActivity(userId),
     ]);
+    let interviewsAvailable = true;
+    let interviews: Awaited<ReturnType<CandidatePlatformPort['listInterviews']>>;
+    try {
+      interviews = await this.platform.listInterviews(userId);
+    } catch (error) {
+      if (!isMissingInterviewTable(error)) throw error;
+      interviewsAvailable = false;
+      interviews = [];
+    }
     const terminalStatuses = ['hired', 'rejected', 'withdrawn'];
     const activeApplications = applications.filter(
       (application) => !terminalStatuses.includes(application.status.toLowerCase()),
@@ -74,6 +98,7 @@ export class CandidateService {
       currentApplication,
       recentActivity: activity,
       upcomingInterviews,
+      interviewsAvailable,
       skillCount: skills.length,
       monthlyApplications: this.monthlyApplicationCounts(applications),
       developmentData: this.config.get('CANDIDATE_DEMO_ADAPTERS') === 'true',

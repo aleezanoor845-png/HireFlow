@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsOptional, IsString, IsUrl, MaxLength, MinLength } from 'class-validator';
+import { IsOptional, IsString, IsUrl, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class UpdateCompanyDto {
   @IsOptional()
@@ -7,6 +7,7 @@ export class UpdateCompanyDto {
   @IsString()
   @MinLength(2)
   @MaxLength(160)
+  @Matches(/^(?=.*[\p{L}\p{N}])[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .&,'’()\-]*$/u, { message: 'Use a company name with letters or numbers and standard punctuation.' })
   name?: string;
 
   @IsOptional()
@@ -24,12 +25,15 @@ export class UpdateCompanyDto {
   @IsOptional()
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsString()
+  @MinLength(2)
   @MaxLength(120)
+  @Matches(/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} &,'’().\/-]*$/u, { message: 'Enter an industry using letters, numbers, spaces, and standard punctuation.' })
   industry?: string;
 
   @IsOptional()
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsString()
   @MaxLength(160)
+  @Matches(/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,'’()\/-]*$/u, { message: 'Enter a city, region, or country using valid location characters.' })
   location?: string;
 }

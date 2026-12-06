@@ -9,7 +9,9 @@ import { JobRequiredSkill } from '../../recruiter/entities/job-required-skill.en
 import { Application, type ApplicationStatus } from '../../recruiter/entities/application.entity';
 import { ApplicationStageHistory } from '../../recruiter/entities/application-stage-history.entity';
 import { Interview } from '../../interviews/entities/interview.entity';
-import type { CandidateApplication, CandidateJob, JobSearch, SkillCatalogItem } from './candidate-platform.port';
+import { InterviewAssignment } from '../../interviews/entities/interview-assignment.entity';
+import { User } from '../../users/entities/user.entity';
+import type { CandidateApplication, CandidateInterviewSummary, CandidateJob, JobSearch, SkillCatalogItem } from './candidate-platform.port';
 import { CandidatePlatformPort, SkillCatalogPort } from './candidate-platform.port';
 
 const statusLabel: Record<ApplicationStatus, string> = {
@@ -109,10 +111,18 @@ export class CandidateDatabasePlatform extends CandidatePlatformPort {
   }
 
   async submitApplication(userId: string, job: CandidateJob) {
-    const profile = await this.profiles.findOneBy({ userId });
-    if (!profile) throw new NotFoundException('Create your candidate profile before applying.');
     try {
       const application = await this.dataSource.transaction(async (manager) => {
+        const availableJob = await manager.getRepository(Job).createQueryBuilder('job')
+          .where("job.id = :jobId AND job.status = 'PUBLISHED'", { jobId: job.id })
+          .andWhere('(job.deadline IS NULL OR job.deadline >= :now)', { now: new Date() })
+          .setLock('pessimistic_write')
+          .getOne();
+        if (!availableJob) throw new NotFoundException('This vacancy is no longer available.');
+
+        const profile = await manager.getRepository(CandidateProfile).findOneBy({ userId });
+        if (!profile) throw new NotFoundException('Create your candidate profile before applying.');
+
         const applications = manager.getRepository(Application);
         const created = await applications.save(applications.create({ candidateProfileId: profile.id, jobId: job.id, status: 'APPLIED' }));
         await manager.getRepository(ApplicationStageHistory).save({ applicationId: created.id, changedByUserId: userId, previousStatus: null, newStatus: 'APPLIED', note: null });
@@ -120,8 +130,12 @@ export class CandidateDatabasePlatform extends CandidatePlatformPort {
       });
       return this.mapApplication({ ...application, jobId: job.id, jobTitle: job.title, companyName: job.companyName }, [{ id: '', previousStatus: null, newStatus: 'APPLIED', note: null, createdAt: application.submittedAt }]);
     } catch (error) {
-      const dbError = error as { code?: string; driverError?: { code?: string } };
-      if ((dbError.driverError?.code ?? dbError.code) === '23505') throw new ConflictException('You have already applied to this vacancy.');
+      const dbError = error as { code?: string; driverError?: { code?: string; constraint?: string }; constraint?: string };
+      const code = dbError.driverError?.code ?? dbError.code;
+      const constraint = dbError.driverError?.constraint ?? dbError.constraint;
+      if (code === '23505' && constraint === 'applications_candidate_job_unique') {
+        throw new ConflictException('You have already applied to this vacancy.');
+      }
       throw error;
     }
   }
@@ -133,25 +147,36 @@ export class CandidateDatabasePlatform extends CandidatePlatformPort {
       .innerJoin(Application, 'application', 'application.id = interview.applicationId')
       .innerJoin(Job, 'job', 'job.id = application.jobId')
       .innerJoin(Company, 'company', 'company.id = job.companyId')
+      .leftJoin(InterviewAssignment, 'assignment', 'assignment.interviewId = interview.id')
+      .leftJoin(User, 'interviewer', 'interviewer.id = assignment.interviewerUserId')
       .where('application.candidateProfileId = :profileId', { profileId: profile.id })
       .select([
         'interview.id AS id', 'interview.applicationId AS "applicationId"', 'interview.startsAt AS "startsAt"',
-        'interview.interviewType AS "interviewType"', 'interview.status AS status',
+        'interview.durationMinutes AS "durationMinutes"', 'interview.interviewType AS "interviewType"',
+        'interview.status AS status', 'interview.location AS location', 'interview.meetingUrl AS "meetingUrl"',
+        'interviewer.fullName AS "interviewerName"',
         'job.title AS "jobTitle"', 'company.name AS "companyName"',
       ])
       .orderBy('interview.startsAt', 'ASC')
       .getRawMany();
     const typeLabels: Record<string, string> = { VIDEO: 'Video interview', PHONE: 'Phone interview', ONSITE: 'On-site interview' };
     const statusLabels: Record<string, string> = { SCHEDULED: 'Scheduled', CANCELLED: 'Cancelled', COMPLETED: 'Completed', NO_SHOW: 'No show' };
-    return rows.map((row) => ({
-      id: row.id,
-      applicationId: row.applicationId,
-      jobTitle: row.jobTitle,
-      companyName: row.companyName,
-      startsAt: new Date(row.startsAt).toISOString(),
-      interviewType: typeLabels[row.interviewType] ?? row.interviewType,
-      status: statusLabels[row.status] ?? row.status,
-    }));
+    const grouped = new Map<string, CandidateInterviewSummary>();
+    for (const row of rows) {
+      const existing = grouped.get(row.id);
+      if (existing) {
+        if (row.interviewerName && !existing.interviewers.includes(row.interviewerName)) existing.interviewers.push(row.interviewerName);
+        continue;
+      }
+      grouped.set(row.id, {
+        id: row.id, applicationId: row.applicationId, jobTitle: row.jobTitle, companyName: row.companyName,
+        startsAt: new Date(row.startsAt).toISOString(), durationMinutes: Number(row.durationMinutes),
+        interviewType: typeLabels[row.interviewType] ?? row.interviewType,
+        status: statusLabels[row.status] ?? row.status, location: row.location ?? null, meetingUrl: row.meetingUrl ?? null,
+        interviewers: row.interviewerName ? [row.interviewerName] : [],
+      });
+    }
+    return [...grouped.values()];
   }
 
   async listActivity(userId: string) {

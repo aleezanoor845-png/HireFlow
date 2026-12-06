@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
+import { normalizePersonName } from '../auth/name-validation';
 
 @Injectable()
 export class UsersService {
@@ -26,5 +27,12 @@ export class UsersService {
       .addSelect('user.passwordHash')
       .where('user.email = :email', { email: email.trim().toLowerCase() })
       .getOne();
+  }
+
+  async updateFullName(id: string, fullName: string) {
+    const user = await this.users.findOneBy({ id });
+    if (!user) return null;
+    user.fullName = normalizePersonName(fullName);
+    return this.users.save(user);
   }
 }

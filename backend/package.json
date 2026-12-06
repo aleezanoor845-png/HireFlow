@@ -6,6 +6,9 @@
     "start:dev": "nest start --watch",
     "build": "nest build",
     "start": "node dist/main.js",
+    "seed:local-demo": "ts-node src/database/seeds/seed-local-demo.ts",
+    "seed:shared-demo": "ts-node src/database/seeds/seed-shared-demo.ts",
+    "seed:local-candidate-demo": "ts-node src/database/seeds/seed-candidate-demo.ts",
     "test": "jest --runInBand",
     "migration:run": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:run",
     "migration:revert": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:revert"

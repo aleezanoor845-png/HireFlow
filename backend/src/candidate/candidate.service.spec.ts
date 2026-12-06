@@ -62,4 +62,31 @@ describe('CandidateService dashboard summary', () => {
     expect(dashboard.stats.interviews).toBe(1);
     expect(dashboard.upcomingInterviews.map((interview) => interview.id)).toEqual(['upcoming']);
   });
+
+  it('keeps the dashboard available when the interview migration has not been applied', async () => {
+    const profile = { getProfile: jest.fn().mockResolvedValue({ completion: 20 }) };
+    const skills = { list: jest.fn().mockResolvedValue([]) };
+    const platform = {
+      listApplications: jest.fn().mockResolvedValue([]),
+      listInterviews: jest.fn().mockRejectedValue({ driverError: { code: '42P01', message: 'relation "interviews" does not exist' } }),
+      listActivity: jest.fn().mockResolvedValue([]),
+    };
+    const service = new CandidateService(profile as never, skills as never, platform as never, { get: () => 'false' } as never);
+
+    const dashboard = await service.getDashboard('candidate-1');
+
+    expect(dashboard.interviewsAvailable).toBe(false);
+    expect(dashboard.upcomingInterviews).toEqual([]);
+    expect(dashboard.stats.interviews).toBe(0);
+  });
+
+  it('returns a clear service-unavailable response for the interview page when its migration is missing', async () => {
+    const platform = { listInterviews: jest.fn().mockRejectedValue({ driverError: { code: '42P01', message: 'relation "interviews" does not exist' } }) };
+    const service = new CandidateService({} as never, {} as never, platform as never, {} as never);
+
+    await expect(service.getInterviews('candidate-1')).rejects.toMatchObject({
+      status: 503,
+      message: 'Interview schedules are not available until interview database setup is complete.',
+    });
+  });
 });

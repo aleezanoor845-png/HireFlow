@@ -1,8 +1,9 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, Repository } from 'typeorm';
+import { DataSource, ILike, In, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { CandidateProfile } from '../candidate/entities/candidate-profile.entity';
+import { CandidateSkill } from '../candidate/entities/candidate-skill.entity';
 import { Application, type ApplicationStatus } from './entities/application.entity';
 import { ApplicationStageHistory } from './entities/application-stage-history.entity';
 import { Company } from './entities/company.entity';
@@ -15,9 +16,19 @@ import { UpdateCompanyDto } from './dto/update-company.dto';
 import { CreateJobDto } from './dto/create-job.dto';
 import { UpdateJobDto } from './dto/update-job.dto';
 import { UpdateApplicationStageDto } from './dto/update-application-stage.dto';
+import { cosineSkillSimilarity } from './skill-similarity';
 
-const RECRUITER_STAGES: ApplicationStatus[] = ['UNDER_REVIEW', 'SHORTLISTED', 'INTERVIEW_SCHEDULED', 'OFFERED', 'HIRED', 'REJECTED'];
 const FINAL_STAGES: ApplicationStatus[] = ['HIRED', 'REJECTED', 'WITHDRAWN'];
+export const APPLICATION_STAGE_TRANSITIONS: Record<ApplicationStatus, readonly ApplicationStatus[]> = {
+  APPLIED: ['UNDER_REVIEW', 'SHORTLISTED', 'REJECTED'],
+  UNDER_REVIEW: ['SHORTLISTED', 'OFFERED', 'REJECTED'],
+  SHORTLISTED: ['OFFERED', 'REJECTED'],
+  INTERVIEW_SCHEDULED: ['OFFERED', 'REJECTED'],
+  OFFERED: ['HIRED', 'REJECTED'],
+  HIRED: [],
+  REJECTED: [],
+  WITHDRAWN: [],
+};
 
 @Injectable()
 export class RecruiterService {
@@ -30,6 +41,7 @@ export class RecruiterService {
     @InjectRepository(JobRequiredSkill) private readonly jobSkills: Repository<JobRequiredSkill>,
     @InjectRepository(Application) private readonly applications: Repository<Application>,
     @InjectRepository(ApplicationStageHistory) private readonly history: Repository<ApplicationStageHistory>,
+    @InjectRepository(CandidateSkill) private readonly candidateSkills: Repository<CandidateSkill>,
   ) {}
 
   async dashboard(userId: string) {
@@ -68,9 +80,13 @@ export class RecruiterService {
   }
 
   async createCompany(userId: string, dto: CreateCompanyDto) {
+    const name = dto.name.trim().replace(/\s+/g, ' ');
     return this.dataSource.transaction(async (manager) => {
+      await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [name.toLocaleLowerCase()]);
+      const duplicates = await manager.query('SELECT id FROM companies WHERE LOWER(name) = LOWER($1) LIMIT 1', [name]);
+      if (duplicates.length) throw new ConflictException('A company with this name already exists.');
       const company = await manager.getRepository(Company).save(manager.getRepository(Company).create({
-        name: dto.name,
+        name,
         description: dto.description?.trim() || null,
         website: dto.website || null,
         industry: dto.industry?.trim() || null,
@@ -93,6 +109,7 @@ export class RecruiterService {
     const membership = await this.requireMembership(userId, companyId);
     if (membership.membershipRole === 'RECRUITER') throw new ForbiddenException('Only company owners and hiring managers can edit company details.');
     const company = await this.getCompany(userId, companyId);
+    const nameChanged = dto.name !== undefined && dto.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase() !== company.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
     Object.assign(company, {
       ...(dto.name !== undefined && { name: dto.name }),
       ...(dto.description !== undefined && { description: dto.description.trim() || null }),
@@ -100,6 +117,15 @@ export class RecruiterService {
       ...(dto.industry !== undefined && { industry: dto.industry.trim() || null }),
       ...(dto.location !== undefined && { location: dto.location.trim() || null }),
     });
+    if (nameChanged && dto.name) {
+      return this.dataSource.transaction(async (manager) => {
+        const normalizedName = dto.name!.trim().replace(/\s+/g, ' ');
+        await manager.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [normalizedName.toLocaleLowerCase()]);
+        const duplicates = await manager.query('SELECT id FROM companies WHERE LOWER(name) = LOWER($1) AND id <> $2 LIMIT 1', [normalizedName, companyId]);
+        if (duplicates.length) throw new ConflictException('A company with this name already exists.');
+        return manager.getRepository(Company).save(company);
+      });
+    }
     return this.companies.save(company);
   }
 
@@ -188,11 +214,47 @@ export class RecruiterService {
     const history = ids.length ? await this.history.find({ where: { applicationId: In(ids) }, order: { createdAt: 'ASC' } }) : [];
     const historyByApplication = new Map<string, ApplicationStageHistory[]>();
     for (const item of history) historyByApplication.set(item.applicationId, [...(historyByApplication.get(item.applicationId) ?? []), item]);
-    return rows.map((row) => ({ ...row, history: historyByApplication.get(row.id) ?? [] }));
+    const profileIds = [...new Set(rows.map((row) => row.candidateProfileId))];
+    const jobIds = [...new Set(rows.map((row) => row.jobId))];
+    const [candidateSkillRows, requiredSkillRows] = profileIds.length && jobIds.length
+      ? await Promise.all([
+        this.candidateSkills.createQueryBuilder('candidateSkill')
+          .innerJoin(Skill, 'skill', 'skill.id = candidateSkill.skillId')
+          .where('candidateSkill.candidateProfileId IN (:...profileIds)', { profileIds })
+          .select(['candidateSkill.candidateProfileId AS "candidateProfileId"', 'skill.id AS "skillId"', 'skill.name AS "skillName"'])
+          .getRawMany(),
+        this.jobSkills.createQueryBuilder('required')
+          .innerJoin(Skill, 'skill', 'skill.id = required.skillId')
+          .where('required.jobId IN (:...jobIds)', { jobIds })
+          .select(['required.jobId AS "jobId"', 'skill.id AS "skillId"', 'skill.name AS "skillName"', 'required.weight AS weight'])
+          .getRawMany(),
+      ])
+      : [[], []];
+    const candidateSkillsByProfile = new Map<string, Array<{ id: string; name: string }>>();
+    for (const row of candidateSkillRows) {
+      candidateSkillsByProfile.set(row.candidateProfileId, [
+        ...(candidateSkillsByProfile.get(row.candidateProfileId) ?? []),
+        { id: row.skillId, name: row.skillName },
+      ]);
+    }
+    const requiredSkillsByJob = new Map<string, Array<{ id: string; name: string; weight: number }>>();
+    for (const row of requiredSkillRows) {
+      requiredSkillsByJob.set(row.jobId, [
+        ...(requiredSkillsByJob.get(row.jobId) ?? []),
+        { id: row.skillId, name: row.skillName, weight: Number(row.weight ?? 1) },
+      ]);
+    }
+    return rows.map((row) => ({
+      ...row,
+      history: historyByApplication.get(row.id) ?? [],
+      skillMatch: cosineSkillSimilarity(
+        candidateSkillsByProfile.get(row.candidateProfileId) ?? [],
+        requiredSkillsByJob.get(row.jobId) ?? [],
+      ),
+    }));
   }
 
   async updateApplicationStage(userId: string, companyId: string, applicationId: string, dto: UpdateApplicationStageDto) {
-    if (!RECRUITER_STAGES.includes(dto.status)) throw new ConflictException('Choose a valid recruiter review stage.');
     await this.requireMembership(userId, companyId);
     return this.dataSource.transaction(async (manager) => {
       const applications = manager.getRepository(Application);
@@ -203,6 +265,9 @@ export class RecruiterService {
         .getOne();
       if (!application) throw new NotFoundException('Application not found for this company.');
       if (FINAL_STAGES.includes(application.status)) throw new ConflictException('This application is already in a final stage.');
+      if (!APPLICATION_STAGE_TRANSITIONS[application.status].includes(dto.status)) {
+        throw new ConflictException('This application cannot move to the selected stage.');
+      }
       const previousStatus = application.status;
       application.status = dto.status;
       await applications.save(application);
