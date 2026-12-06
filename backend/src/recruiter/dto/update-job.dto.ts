@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { ArrayUnique, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength } from 'class-validator';
+import { ArrayUnique, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
 import type { EmploymentType, JobStatus, WorkMode } from '../entities/job.entity';
 
 export class UpdateJobDto {
@@ -22,6 +22,7 @@ export class UpdateJobDto {
   @IsString()
   @MinLength(2)
   @MaxLength(160)
+  @Matches(/^[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,'’()\/-]*$/u, { message: 'Enter a city, region, or country using valid location characters.' })
   location?: string;
 
   @IsOptional()
