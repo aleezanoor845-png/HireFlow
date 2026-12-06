@@ -28,6 +28,15 @@ describe('InterviewsService', () => {
     }));
   });
 
+  it('rejects same-day interview scheduling and accepts a future local calendar day', () => {
+    const offsetMinutes = 5 * 60;
+    const localToday = new Date(Date.now() + offsetMinutes * 60_000).toISOString().slice(0, 10);
+    expect(() => (service as any).parseFutureStart(`${localToday}T23:59:00+05:00`))
+      .toThrow(new ConflictException('Choose an interview date starting tomorrow.'));
+    const localTomorrow = new Date(Date.now() + offsetMinutes * 60_000 + 24 * 60 * 60_000).toISOString().slice(0, 10);
+    expect((service as any).parseFutureStart(`${localTomorrow}T23:59:00+05:00`)).toBeInstanceOf(Date);
+  });
+
   it('does not expose an interview that is not assigned to the requester', async () => {
     assignments.findOneBy.mockResolvedValue(null);
     await expect(service.submitEvaluation('user-2', 'interview-1', { overallScore: 4, feedback: 'Strong answer.' }))

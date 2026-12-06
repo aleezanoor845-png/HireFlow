@@ -197,6 +197,13 @@ export class InterviewsService {
 
   private parseFutureStart(value: string) {
     const date = new Date(value);
+    const offset = value.match(/([+-])(\d{2}):(\d{2})$/);
+    const localDate = value.match(/^(\d{4}-\d{2}-\d{2})T/)?.[1];
+    if (localDate && offset) {
+      const offsetMinutes = (Number(offset[2]) * 60 + Number(offset[3])) * (offset[1] === '+' ? 1 : -1);
+      const todayAtOffset = new Date(Date.now() + offsetMinutes * 60_000).toISOString().slice(0, 10);
+      if (localDate <= todayAtOffset) throw new ConflictException('Choose an interview date starting tomorrow.');
+    }
     if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
       throw new ConflictException('Choose an interview start time in the future.');
     }
