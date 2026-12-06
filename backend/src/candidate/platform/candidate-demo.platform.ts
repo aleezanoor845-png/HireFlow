@@ -52,7 +52,7 @@ export class CandidateDemoPlatform extends CandidatePlatformPort {
   async listInterviews(userId: string): Promise<CandidateInterviewSummary[]> {
     this.assertEnabled();
     const app = (this.applications.get(userId) ?? []).find((item) => item.status === 'Interview Scheduled');
-    return app ? [{ id: 'interview-demo-01', applicationId: app.id, jobTitle: app.jobTitle, companyName: app.companyName, startsAt: new Date(Date.now() + 4 * 86400000).toISOString(), interviewType: 'Video interview', status: 'Scheduled' }] : [];
+    return app ? [{ id: 'interview-demo-01', applicationId: app.id, jobTitle: app.jobTitle, companyName: app.companyName, startsAt: new Date(Date.now() + 4 * 86400000).toISOString(), durationMinutes: 30, interviewType: 'Video interview', status: 'Scheduled', location: null, meetingUrl: null, interviewers: [] }] : [];
   }
   async listActivity(userId: string) {
     this.assertEnabled();

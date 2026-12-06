@@ -14,7 +14,8 @@ export type CandidateApplication = {
 };
 export type CandidateInterviewSummary = {
   id: string; applicationId: string; jobTitle: string; companyName: string;
-  startsAt: string; interviewType: string; status: string;
+  startsAt: string; durationMinutes: number; interviewType: string; status: string;
+  location: string | null; meetingUrl: string | null; interviewers: string[];
 };
 export type JobSearch = {
   search?: string; location?: string; employmentType?: EmploymentType;
