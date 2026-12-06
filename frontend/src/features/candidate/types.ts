@@ -25,7 +25,8 @@ export type CandidateApplication = {
 };
 export type CandidateInterview = {
   id: string; applicationId: string; jobTitle: string; companyName: string;
-  startsAt: string; interviewType: string; status: string;
+  startsAt: string; durationMinutes: number; interviewType: string; status: string;
+  location: string | null; meetingUrl: string | null; interviewers: string[];
 };
 export type DashboardData = {
   candidateName: string | null;
@@ -34,6 +35,7 @@ export type DashboardData = {
   currentApplication: CandidateApplication | null;
   recentActivity: Array<{ id: string; label: string; occurredAt: string }>;
   upcomingInterviews: CandidateInterview[];
+  interviewsAvailable: boolean;
   skillCount: number;
   monthlyApplications: Array<{ month: string; count: number }>;
   developmentData: boolean;

@@ -1,6 +1,6 @@
 # Candidate module: run notes and integration contracts
 
-The candidate module includes the candidate workspace UI, candidate profile and skill-link persistence, private CV storage, and a replaceable port for job, application, interview, and shared-skill data. Recruiter, authentication, company, and interviewer modules are outside this implementation.
+The candidate module includes the candidate workspace UI, candidate profile and skill-link persistence, private CV storage, and adapters for job, application, interview, and skill data. The Recruiter workspace now manages company profiles, jobs, and application stages through the shared User identities.
 
 ## Local development
 
@@ -11,7 +11,11 @@ Prerequisites: Node.js 20.19+ or 22.12+, PostgreSQL, and npm.
 3. In `frontend/`, run `npm ci` and `npm run dev`.
 4. Open the Vite URL (normally `http://localhost:5173`). `frontend/.env.example` shows the API URL setting.
 
-`CANDIDATE_DEV_MODE=true` enables one fixed local candidate identity only when the shared authentication middleware has not attached `request.user`. Turn it off when integrating authentication. `CANDIDATE_DEMO_ADAPTERS=true` enables in-memory sample jobs, applications, interviews, and skills; changes to the job/application datasets are lost when the backend restarts. The profile and candidate-skill links still use PostgreSQL. When the demo flag is off, requests needing shared job, application, interview, or skill data return HTTP 503 instead of silently using sample data. These flags are for local development only and are not a substitute for shared services.
+`CANDIDATE_DEV_MODE=true` enables one fixed local candidate identity only when the shared authentication middleware has not attached `request.user`. Turn it off when using shared authentication. `CANDIDATE_DEMO_ADAPTERS=true` enables in-memory sample jobs, applications, interviews, and skills; changes to those sample datasets are lost when the backend restarts. Set it to `false` after the recruiter platform migration is applied to use persistent published jobs, applications, and the shared skill catalog. Interviews remain empty until the Interview module is integrated. Candidate profile and skill-link records always use PostgreSQL. These flags are for local development only and are not a substitute for shared services.
+
+The additive `RecruiterPlatform1795973048000` migration creates the companies, recruiter memberships, shared skills, jobs, required-job-skills, applications, and application-stage-history tables. It is registered after the Candidate and shared User migrations and is not run automatically. Recruiter accounts must already be active shared Users with the `RECRUITER` role; public registration currently creates Candidate accounts only.
+
+The Recruiter frontend is available at `/recruiter/login`. Its access token is kept in tab-scoped session storage for the existing 15-minute access-token lifetime; refresh sessions are not implemented yet.
 
 CV files are stored under `backend/private/cvs` by default, outside the public web root and ignored by Git. Keep this folder private and configure durable private storage for deployment. Uploads are limited to 5 MiB and validated against extension, MIME type, and a file signature; retrieval is through the candidate-owned API route.
 

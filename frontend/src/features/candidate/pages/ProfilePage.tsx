@@ -5,6 +5,7 @@ import { candidateApi } from '../services/api';
 import { CvFileBadge, LoadingState, Notice, PageHeading } from '../components/Ui';
 import { validateProfileForm, type ProfileFieldErrors } from '../validation/profileValidation';
 import { AutocompleteField, type AutocompleteSuggestion } from '../components/AutocompleteField';
+import { ProfileImageEditor } from '../../shared/ProfileImageEditor';
 
 type ProfileForm = CandidateProfileUpdate;
 
@@ -273,6 +274,7 @@ export function ProfilePage() {
       />
       {error && <Notice tone="error">{error}</Notice>}
       {notice && <Notice tone="success"><Check size={15} />{notice}</Notice>}
+      <ProfileImageEditor />
 
       <section className="surface profile-journey" aria-label="Profile milestones">
         <div className="profile-journey-heading"><span className="eyebrow">YOUR PROFILE CURRENT</span><span>{profileMilestones.filter((milestone) => milestone.complete).length} of {profileMilestones.length} milestones</span></div>
