@@ -7,7 +7,7 @@ import type { Job } from '../types';
 
 export function JobDetailPage() {
   const { jobId = '' } = useParams(); const [job, setJob] = useState<Job | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState(''); const [applied, setApplied] = useState(false); const [submitting, setSubmitting] = useState(false);
-  useEffect(() => { let alive = true; candidateApi.job(jobId).then((value) => alive && setJob(value)).catch((reason: Error) => alive && setError(reason.message)).finally(() => alive && setLoading(false)); return () => { alive = false; }; }, [jobId]);
+  useEffect(() => { let alive = true; Promise.all([candidateApi.job(jobId), candidateApi.applications()]).then(([value, applications]) => { if (!alive) return; setJob(value); setApplied(applications.some((application) => application.jobId === jobId)); }).catch((reason: Error) => alive && setError(reason.message)).finally(() => alive && setLoading(false)); return () => { alive = false; }; }, [jobId]);
   async function apply() { setSubmitting(true); setError(''); try { await candidateApi.apply(jobId); setApplied(true); } catch (reason) { setError((reason as Error).message); } finally { setSubmitting(false); } }
   if (loading) return <LoadingState label="Opening vacancy details…" />;
   if (!job) return <div className="detail-empty"><Notice tone="error">{error || 'This vacancy is no longer available.'}</Notice><Link className="button button-secondary" to="/jobs"><ArrowLeft size={15} />Back to jobs</Link></div>;

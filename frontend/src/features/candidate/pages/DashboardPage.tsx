@@ -28,6 +28,7 @@ export function DashboardPage() {
   return <div className="dashboard-page">
     <PageHeading eyebrow="Your candidate space" title={data.candidateName ? `Welcome back, ${data.candidateName}.` : 'Welcome to HireFlow.'} subtitle="A quick look at the opportunities and conversations moving forward." action={<Link className="button button-primary" to="/jobs">Explore jobs <ArrowRight size={16} /></Link>} />
     {data.developmentData && <Notice tone="info">Development sample data is active. Jobs, applications and interviews are temporary until the shared platform services are integrated.</Notice>}
+    {!data.interviewsAvailable && <Notice tone="info">Interview schedules are unavailable until interview database setup is complete. Your profile, jobs and applications are still available.</Notice>}
     <section className="dashboard-hero-grid">
       <article className="journey-panel surface">
         <div className="panel-heading"><div><span className="eyebrow">A CANDIDATE CURRENT</span><h2>{current ? current.jobTitle : 'Your journey starts here'}</h2><p>{current ? `${current.companyName} · Updated ${formatDate(current.history.at(-1)?.changedAt ?? current.submittedAt)}` : 'Explore roles that fit your skills and interests.'}</p></div>{current && <Link className="icon-link" to={`/applications/${current.id}`} aria-label="Open application details"><ArrowUpRight size={19} /></Link>}</div>
