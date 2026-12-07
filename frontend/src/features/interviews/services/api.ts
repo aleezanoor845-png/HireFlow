@@ -27,6 +27,9 @@ export interface AssignedInterview {
   location: string | null; meetingUrl: string | null; status: string; applicationStatus: string;
   jobTitle: string; companyName: string; candidateName: string | null;
   evaluation: { id: string; overallScore: number; feedback: string } | null;
+  candidateEmail: string | null; candidateTitle: string | null; candidateLocation: string | null; candidatePhone: string | null; candidateSummary: string | null;
+  candidateAvailability: 'PENDING' | 'ATTENDING' | 'DECLINED'; candidateResponseReason: string | null; candidateResponseMessage: string | null;
+  attendanceOutcome: 'PENDING' | 'ATTENDED' | 'NO_SHOW'; cancellationReason: string | null;
 }
 
 export const interviewerApi = {
@@ -34,4 +37,5 @@ export const interviewerApi = {
   me: () => request<{ user: InterviewerUser }>('/auth/me'),
   assigned: () => request<AssignedInterview[]>('/interviewer/me/interviews'),
   submitEvaluation: (id: string, overallScore: number, feedback: string) => request(`/interviewer/interviews/${id}/evaluation`, { method: 'POST', body: JSON.stringify({ overallScore, feedback }) }),
+  recordAttendance: (id: string, outcome: 'ATTENDED' | 'NO_SHOW') => request(`/interviewer/interviews/${id}/attendance`, { method: 'PATCH', body: JSON.stringify({ outcome }) }),
 };

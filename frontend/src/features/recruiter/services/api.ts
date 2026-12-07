@@ -32,6 +32,8 @@ export interface CompanyInterview {
   location: string | null; meetingUrl: string | null; status: 'SCHEDULED' | 'CANCELLED' | 'COMPLETED' | 'NO_SHOW';
   jobTitle: string; companyName: string; candidateName: string | null;
   interviewers: InterviewerOption[]; evaluations: InterviewEvaluation[];
+  candidateAvailability: 'PENDING' | 'ATTENDING' | 'DECLINED'; candidateResponseReason: string | null; candidateResponseMessage: string | null;
+  attendanceOutcome: 'PENDING' | 'ATTENDED' | 'NO_SHOW'; cancellationReason: string | null;
 }
 
 export const recruiterApi = {
@@ -45,6 +47,7 @@ export const recruiterApi = {
   jobs: (companyId: string) => request<Job[]>(`/recruiter/companies/${companyId}/jobs`),
   createJob: (companyId: string, data: object) => request<Job>(`/recruiter/companies/${companyId}/jobs`, { method: 'POST', body: JSON.stringify(data) }),
   updateJob: (companyId: string, jobId: string, data: object) => request<Job>(`/recruiter/companies/${companyId}/jobs/${jobId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteJob: (companyId: string, jobId: string) => request<{ deleted: boolean }>(`/recruiter/companies/${companyId}/jobs/${jobId}`, { method: 'DELETE' }),
   applications: (companyId: string, jobId?: string) => request<Application[]>(`/recruiter/companies/${companyId}/applications${jobId ? `?jobId=${jobId}` : ''}`),
   updateStage: (companyId: string, applicationId: string, status: string, note?: string) => request<Application>(`/recruiter/companies/${companyId}/applications/${applicationId}/stage`, { method: 'PATCH', body: JSON.stringify({ status, note }) }),
   interviewers: () => request<InterviewerOption[]>('/recruiter/interviewers'),

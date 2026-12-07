@@ -12,6 +12,7 @@ import { Interview } from './entities/interview.entity';
 import { InterviewerController } from './interviewer.controller';
 import { InterviewsService } from './interviews.service';
 import { RecruiterInterviewsController } from './recruiter-interviews.controller';
+import { CandidateInterviewsController } from './candidate-interviews.controller';
 
 @Module({
   imports: [
@@ -27,7 +28,7 @@ import { RecruiterInterviewsController } from './recruiter-interviews.controller
       Job,
     ]),
   ],
-  controllers: [RecruiterInterviewsController, InterviewerController],
+  controllers: [RecruiterInterviewsController, InterviewerController, CandidateInterviewsController],
   providers: [InterviewsService],
   exports: [InterviewsService],
 })

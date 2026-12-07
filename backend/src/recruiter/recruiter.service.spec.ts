@@ -77,6 +77,31 @@ describe('RecruiterService workflow', () => {
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a closed role that has application history', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
+    const builder = queryBuilder();
+    builder.getOne.mockResolvedValue({ id: 'job-1', companyId: 'company-1', status: 'CLOSED' });
+    transactionRepositories.set(Job, { createQueryBuilder: jest.fn(() => builder), remove: jest.fn() });
+    transactionRepositories.set(Application, { countBy: jest.fn().mockResolvedValue(1) });
+    await expect(service.deleteJob('user-1', 'company-1', 'job-1')).rejects.toBeInstanceOf(ConflictException);
+    expect(builder.setLock).toHaveBeenCalledWith('pessimistic_write');
+  });
+
+  it('deletes a closed role only after confirming it has no applications', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
+    const job = { id: 'job-1', companyId: 'company-1', status: 'CLOSED' };
+    const builder = queryBuilder();
+    builder.getOne.mockResolvedValue(job);
+    const remove = jest.fn().mockResolvedValue(job);
+    transactionRepositories.set(Job, { createQueryBuilder: jest.fn(() => builder), remove });
+    transactionRepositories.set(Application, { countBy: jest.fn().mockResolvedValue(0) });
+    const skillLinks = { delete: jest.fn().mockResolvedValue(undefined) };
+    transactionRepositories.set(JobRequiredSkill, skillLinks);
+    await expect(service.deleteJob('user-1', 'company-1', 'job-1')).resolves.toEqual({ deleted: true });
+    expect(skillLinks.delete).toHaveBeenCalledWith({ jobId: 'job-1' });
+    expect(remove).toHaveBeenCalledWith(job);
+  });
+
   it('creates a draft with required skills and publishes it for an authorized company', async () => {
     memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
     skills.countBy.mockResolvedValue(1);

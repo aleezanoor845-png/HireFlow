@@ -3,21 +3,29 @@ import { ArrowRight, ArrowUpRight, CalendarDays, Clock3, FileCheck2, Sparkles } 
 import { Link, useNavigate } from 'react-router-dom';
 import { CandidateCurrent, EmptyState, JobCard, LoadingState, Notice, PageHeading, formatDate } from '../components/Ui';
 import { candidateApi } from '../services/api';
-import type { CandidateInterview, DashboardData, Job } from '../types';
+import type { CandidateApplication, CandidateInterview, DashboardData, Job } from '../types';
 
 export function DashboardPage() {
   const navigate = useNavigate();
   const [data, setData] = useState<DashboardData | null>(null); const [jobs, setJobs] = useState<Job[]>([]);
+  const [offerNotice, setOfferNotice] = useState<CandidateApplication | null>(null);
   const [error, setError] = useState(''); const [jobsError, setJobsError] = useState(''); const [loading, setLoading] = useState(true);
   useEffect(() => {
     let alive = true;
-    Promise.allSettled([candidateApi.dashboard(), candidateApi.jobs(new URLSearchParams({ limit: '3', page: '1', sort: 'newest' }))])
-      .then(([dashboardResult, jobsResult]) => {
+    Promise.allSettled([candidateApi.dashboard(), candidateApi.jobs(new URLSearchParams({ limit: '3', page: '1', sort: 'newest' })), candidateApi.applications()])
+      .then(([dashboardResult, jobsResult, applicationsResult]) => {
         if (!alive) return;
         if (dashboardResult.status === 'fulfilled') setData(dashboardResult.value);
         else setError(dashboardResult.reason instanceof Error ? dashboardResult.reason.message : 'Your dashboard could not be loaded.');
         if (jobsResult.status === 'fulfilled') setJobs(jobsResult.value.items);
         else setJobsError(jobsResult.reason instanceof Error ? jobsResult.reason.message : 'Recommended jobs could not be loaded.');
+        if (applicationsResult.status === 'fulfilled') {
+          try {
+            const seen: string[] = JSON.parse(localStorage.getItem('hireflow-seen-offers') ?? '[]');
+            const offer = applicationsResult.value.find((item) => ['offer', 'offered'].includes(item.status.toLowerCase()) && !seen.includes(item.id));
+            if (offer) { setOfferNotice(offer); localStorage.setItem('hireflow-seen-offers', JSON.stringify([...seen, offer.id])); }
+          } catch { }
+        }
       })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
@@ -28,6 +36,7 @@ export function DashboardPage() {
   return <div className="dashboard-page">
     <PageHeading eyebrow="Your candidate space" title={data.candidateName ? `Welcome back, ${data.candidateName}.` : 'Welcome to HireFlow.'} subtitle="A quick look at the opportunities and conversations moving forward." action={<Link className="button button-primary" to="/jobs">Explore jobs <ArrowRight size={16} /></Link>} />
     {data.developmentData && <Notice tone="info">Development sample data is active. Jobs, applications and interviews are temporary until the shared platform services are integrated.</Notice>}
+    {offerNotice && <section className="candidate-offer-notice" role="status"><div><span className="eyebrow">A NEW OPPORTUNITY</span><h2>Congratulations on your offer.</h2><p>{offerNotice.companyName} would like to move forward with you for {offerNotice.jobTitle}.</p><Link to={`/applications/${offerNotice.id}`}>Review offer details <ArrowRight size={15} /></Link></div><button type="button" aria-label="Dismiss offer notification" onClick={() => setOfferNotice(null)}>×</button></section>}
     {!data.interviewsAvailable && <Notice tone="info">Interview schedules are unavailable until interview database setup is complete. Your profile, jobs and applications are still available.</Notice>}
     <section className="dashboard-hero-grid">
       <article className="journey-panel surface">

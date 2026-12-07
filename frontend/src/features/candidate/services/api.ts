@@ -53,4 +53,5 @@ export const candidateApi = {
   applications: () => request<CandidateApplication[]>('/candidate/me/applications'),
   application: (id: string) => request<CandidateApplication>(`/candidate/me/applications/${encodeURIComponent(id)}`),
   interviews: () => request<CandidateInterview[]>('/candidate/me/interviews'),
+  respondToInterview: (id: string, data: { availability: 'ATTENDING' | 'DECLINED'; reason?: string; message?: string }) => request(`/candidate/me/interviews/${encodeURIComponent(id)}/response`, { method: 'PATCH', body: JSON.stringify(data) }),
 };

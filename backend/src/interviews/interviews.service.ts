@@ -13,6 +13,7 @@ import { UpdateInterviewDto } from './dto/update-interview.dto';
 import { InterviewAssignment } from './entities/interview-assignment.entity';
 import { InterviewEvaluation } from './entities/interview-evaluation.entity';
 import { Interview, type InterviewStatus, type InterviewType } from './entities/interview.entity';
+import { CandidateInterviewResponseDto } from './dto/candidate-interview-response.dto';
 
 const terminalApplicationStatuses: ApplicationStatus[] = ['HIRED', 'REJECTED', 'WITHDRAWN'];
 const terminalInterviewStatuses: InterviewStatus[] = ['CANCELLED', 'COMPLETED', 'NO_SHOW'];
@@ -104,10 +105,12 @@ export class InterviewsService {
         .setLock('pessimistic_write')
         .getOne();
       if (!interview) throw new NotFoundException('Interview not found for this company.');
+      if (dto.status === 'COMPLETED' || dto.status === 'NO_SHOW') throw new ConflictException('The assigned interviewer records attendance and completion.');
 
       const isChangingSchedule = dto.startsAt !== undefined || dto.durationMinutes !== undefined || dto.interviewType !== undefined
         || dto.location !== undefined || dto.meetingUrl !== undefined || dto.interviewerIds !== undefined;
-      if (terminalInterviewStatuses.includes(interview.status) && (isChangingSchedule || dto.status === 'SCHEDULED')) {
+      const isChangingStatus = dto.status !== undefined && dto.status !== interview.status;
+      if (terminalInterviewStatuses.includes(interview.status) && (isChangingSchedule || isChangingStatus)) {
         throw new ConflictException('A finished or cancelled interview cannot be changed or reopened.');
       }
 
@@ -137,7 +140,13 @@ export class InterviewsService {
       interview.interviewType = interviewType;
       interview.location = typeof location === 'string' ? location.trim() || null : null;
       interview.meetingUrl = typeof meetingUrl === 'string' ? meetingUrl.trim() || null : null;
+      if (dto.startsAt !== undefined && interview.status === 'SCHEDULED') {
+        interview.candidateAvailability = 'PENDING';
+        interview.candidateResponseReason = null;
+        interview.candidateResponseMessage = null;
+      }
       if (dto.status) interview.status = dto.status;
+      if (dto.cancellationReason !== undefined) interview.cancellationReason = dto.cancellationReason?.trim() || null;
       await manager.getRepository(Interview).save(interview);
     });
     const rows = await this.companyInterviewQuery(companyId).andWhere('interview.id = :interviewId', { interviewId }).getRawMany();
@@ -160,7 +169,11 @@ export class InterviewsService {
         'interview.durationMinutes AS "durationMinutes"', 'interview.interviewType AS "interviewType"',
         'interview.location AS location', 'interview.meetingUrl AS "meetingUrl"', 'interview.status AS status',
         'application.status AS "applicationStatus"', 'job.title AS "jobTitle"', 'company.name AS "companyName"',
-        'candidate.fullName AS "candidateName"', 'evaluation.id AS "evaluationId"',
+        'candidate.fullName AS "candidateName"', 'candidate.email AS "candidateEmail"', 'profile.currentTitle AS "candidateTitle"',
+        'profile.location AS "candidateLocation"', 'profile.phoneNumber AS "candidatePhone"', 'profile.professionalSummary AS "candidateSummary"',
+        'interview.candidateAvailability AS "candidateAvailability"', 'interview.candidateResponseReason AS "candidateResponseReason"',
+        'interview.candidateResponseMessage AS "candidateResponseMessage"', 'interview.attendanceOutcome AS "attendanceOutcome"',
+        'interview.cancellationReason AS "cancellationReason"', 'evaluation.id AS "evaluationId"',
         'evaluation.overallScore AS "evaluationScore"', 'evaluation.feedback AS "evaluationFeedback"',
       ])
       .orderBy('interview.startsAt', 'ASC')
@@ -173,7 +186,7 @@ export class InterviewsService {
     if (!assignment) throw new NotFoundException('Assigned interview not found.');
     const interview = await this.interviews.findOneBy({ id: interviewId });
     if (!interview) throw new NotFoundException('Assigned interview not found.');
-    if (interview.status !== 'COMPLETED') throw new ConflictException('An evaluation can be submitted after the interview is marked complete.');
+    if (interview.status !== 'COMPLETED' || interview.attendanceOutcome !== 'ATTENDED') throw new ConflictException('Record that the candidate attended and the interview was completed before submitting an evaluation.');
     try {
       const evaluation = await this.evaluations.save(this.evaluations.create({
         interviewId,
@@ -187,6 +200,42 @@ export class InterviewsService {
       if ((dbError.driverError?.code ?? dbError.code) === '23505') throw new ConflictException('An evaluation has already been submitted for this interview.');
       throw error;
     }
+  }
+
+  async recordAttendance(userId: string, interviewId: string, outcome: 'ATTENDED' | 'NO_SHOW') {
+    return this.dataSource.transaction(async (manager) => {
+      const interview = await manager.getRepository(Interview).createQueryBuilder('interview')
+        .where('interview.id = :interviewId', { interviewId })
+        .setLock('pessimistic_write')
+        .getOne();
+      if (!interview) throw new NotFoundException('Assigned interview not found.');
+      const assignment = await manager.getRepository(InterviewAssignment).findOneBy({ interviewId, interviewerUserId: userId });
+      if (!assignment) throw new NotFoundException('Assigned interview not found.');
+      if (interview.status !== 'SCHEDULED') throw new ConflictException('Attendance can only be recorded for a scheduled interview.');
+      interview.attendanceOutcome = outcome;
+      interview.attendanceRecordedByUserId = userId;
+      interview.attendanceRecordedAt = new Date();
+      if (outcome === 'ATTENDED') interview.status = 'COMPLETED';
+      if (outcome === 'NO_SHOW') interview.status = 'NO_SHOW';
+      await manager.getRepository(Interview).save(interview);
+      return { id: interview.id, status: interview.status, attendanceOutcome: interview.attendanceOutcome, attendanceRecordedAt: interview.attendanceRecordedAt };
+    });
+  }
+
+  async respondAsCandidate(userId: string, interviewId: string, dto: CandidateInterviewResponseDto) {
+    const interview = await this.interviews.createQueryBuilder('interview')
+      .innerJoin(Application, 'application', 'application.id = interview.applicationId')
+      .innerJoin('candidate_profile', 'profile', 'profile.id = application.candidateProfileId')
+      .where('interview.id = :interviewId AND profile.userId = :userId', { interviewId, userId })
+      .getOne();
+    if (!interview) throw new NotFoundException('Interview not found.');
+    if (interview.status !== 'SCHEDULED' || interview.startsAt.getTime() <= Date.now()) throw new ConflictException('Availability can only be changed before a scheduled interview begins.');
+    if (dto.availability === 'DECLINED' && !dto.reason?.trim()) throw new ConflictException('Add a short reason if you cannot attend.');
+    interview.candidateAvailability = dto.availability;
+    interview.candidateResponseReason = dto.availability === 'DECLINED' ? dto.reason!.trim() : null;
+    interview.candidateResponseMessage = dto.message?.trim() || null;
+    await this.interviews.save(interview);
+    return { id: interview.id, candidateAvailability: interview.candidateAvailability, candidateResponseReason: interview.candidateResponseReason, candidateResponseMessage: interview.candidateResponseMessage };
   }
 
   private async requireMembership(userId: string, companyId: string) {
@@ -250,6 +299,9 @@ export class InterviewsService {
         'interview.location AS location', 'interview.meetingUrl AS "meetingUrl"', 'interview.status AS status',
         'interview.createdAt AS "createdAt"', 'job.title AS "jobTitle"', 'company.name AS "companyName"',
         'candidate.fullName AS "candidateName"',
+        'interview.candidateAvailability AS "candidateAvailability"', 'interview.candidateResponseReason AS "candidateResponseReason"',
+        'interview.candidateResponseMessage AS "candidateResponseMessage"', 'interview.attendanceOutcome AS "attendanceOutcome"',
+        'interview.cancellationReason AS "cancellationReason"',
       ]);
   }
 

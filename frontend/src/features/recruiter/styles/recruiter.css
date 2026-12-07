@@ -40,8 +40,6 @@
 .interviewer-evaluation-form { display: grid; gap: 11px; min-width: 210px; }
 .interviewer-evaluation-form textarea { min-height: 105px; resize: vertical; }
 .interviewer-evaluation-form .button { justify-self: start; }
-.interviewer-awaiting { display: flex; align-items: flex-start; gap: 7px; max-width: 220px; color: var(--slate); font-size: 12px; line-height: 1.5; }
-.interviewer-awaiting svg { flex: none; color: var(--ocean-teal); }
 .recruiter-user-label { color: var(--slate); font-size: 12px; }
 .recruiter-page { display: grid; gap: 20px; max-width: 1440px; margin: 0 auto; }
 .recruiter-hero { min-height: 210px; display: flex; align-items: center; justify-content: space-between; gap: 24px; overflow: hidden; position: relative; padding: 34px 40px; border: 1px solid #dce9e1; border-radius: 24px; background: linear-gradient(112deg, #e5f2ec 0%, #f7f8f0 57%, #fffeFA 100%); }
@@ -106,6 +104,10 @@
 .recruiter-form { display: grid; gap: 13px; }
 .recruiter-job-form { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 18px; }
 .recruiter-form label { display: grid; gap: 6px; color: var(--abyss-ink); font-size: 11px; font-weight: 650; }
+.field-error { color: #a34838; font-size: 11px; font-weight: 500; line-height: 1.4; }
+.recruiter-form [aria-invalid="true"] { border-color: #c66f5b; }
+.closed-role-toggle { display: inline-flex; align-items: center; gap: 8px; margin: -8px 0 12px; color: var(--slate); font-size: 12px; }
+.closed-role-toggle input { accent-color: var(--ocean-teal); }
 .recruiter-form textarea { min-height: 130px; resize: vertical; }
 .recruiter-wide-field { grid-column: 1 / -1; }
 .recruiter-job-form fieldset { display: grid; gap: 10px; padding: 12px; border: 1px solid #e4e4d9; border-radius: 11px; }
@@ -167,7 +169,7 @@
   .interview-card, .interviewer-card { grid-template-columns: 48px minmax(0, 1fr); gap: 12px; padding: 14px; }
   .interview-card-date { grid-column: 1; grid-row: 1; }
   .interview-card-main { grid-column: 2; grid-row: 1; min-width: 0; }
-  .interview-card-actions, .interviewer-evaluation-form, .interviewer-awaiting { grid-column: 2; min-width: 0; }
+  .interview-card-actions, .interviewer-evaluation-form { grid-column: 2; min-width: 0; }
   .interview-card-actions { display: flex; align-items: center; flex-wrap: wrap; }
   .recruiter-hero { min-height: 175px; padding: 23px 20px; }
   .recruiter-hero h1 { font-size: 34px; }
@@ -208,12 +210,28 @@
 .common-auth-hint { color: var(--slate); font-size: 11px; line-height: 1.5; }
 .auth-role-fieldset { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .auth-role-fieldset legend { margin-bottom: 1px; color: var(--auth-ink, var(--abyss-ink)); font-size: 12px; font-weight: 700; }
-.auth-role-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.auth-role-options { display: grid; grid-template-columns: repeat(3, minmax(100px, 1fr)); gap: 10px; width: 100%; }
 .auth-role-option { position: relative; display: flex !important; align-items: center; justify-content: center; gap: 7px !important; min-width: 0; min-height: 43px; padding: 9px 7px; border: 1px solid var(--auth-edge, #deded5); border-radius: 10px; color: var(--auth-muted, var(--slate)) !important; background: var(--auth-surface, var(--paper-white)); cursor: pointer; font-size: 12px !important; font-weight: 650 !important; transition: border-color .15s ease, background .15s ease, color .15s ease; }
 .auth-role-option input { position: absolute; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: 0; opacity: 0; }
 .auth-role-option.selected { border-color: var(--auth-accent, var(--ocean-teal)); color: var(--auth-accent, var(--ocean-teal)) !important; background: color-mix(in srgb, var(--auth-accent, var(--ocean-teal)) 8%, white); }
 .auth-role-option:focus-within { outline: 2px solid var(--auth-accent, var(--ocean-teal)); outline-offset: 2px; }
 .auth-role-fieldset > small { color: var(--auth-muted, var(--slate)); font-size: 10px; line-height: 1.45; }
+.interview-context { margin-top: 12px; padding: 11px 13px; border: 1px solid #dce9e1; border-radius: 11px; color: var(--abyss-ink); background: #f7faf5; font-size: 12px; }
+.interview-context summary { cursor: pointer; color: var(--ocean-teal); font-weight: 700; }
+.interview-context p { margin: 8px 0 0; line-height: 1.5; }
+.interview-card-actions > p { max-width: 210px; margin: 0; color: var(--slate); font-size: 12px; line-height: 1.45; }
+.interviewer-card .interview-card-actions { display: flex; flex-direction: column; align-items: stretch; justify-self: stretch; gap: 8px; }
+.interviewer-card .interview-card-actions .button { justify-content: center; white-space: normal; }
+.interview-cancel-form { display: grid; gap: 10px; width: min(100%, 390px); padding: 13px; border: 1px solid #eadbd2; border-radius: 12px; background: #fffaf5; }
+.interview-cancel-form label { display: grid; gap: 6px; color: var(--abyss-ink); font-size: 12px; font-weight: 650; }
+.interview-cancel-form label span { color: var(--slate); font-weight: 400; }
+.interview-cancel-form textarea { width: 100%; min-height: 74px; padding: 10px; border: 1px solid #deded5; border-radius: 9px; resize: vertical; }
+.interview-cancel-form > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.interview-review-note summary { cursor: pointer; font-weight: 700; }
+.job-status.status-offered { color: #315f4b; background: #e5f2e6; }
+.candidate-evaluation-details { margin-top: 12px; padding: 15px; border: 1px solid #e7ddc8; border-radius: 12px; background: #fbf7ee; }
+.candidate-evaluation-details summary { cursor: pointer; color: var(--deep-tide); font-weight: 700; }
+.candidate-evaluation-details p { line-height: 1.55; white-space: pre-wrap; }
 .recruiter-login-page .workspace-logout { margin-left: auto; }
 .common-auth-page {
   --auth-shell: #f6f3ec;
@@ -314,3 +332,4 @@
   .workspace-label { margin-block: 14px 7px; }
 }
 .candidate-auth-check { min-height: 100dvh; display: grid; place-items: center; color: var(--slate); background: var(--warm-shell); }
+@media (max-width: 580px) { .auth-role-options { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } .auth-role-option { padding-inline: 4px; font-size: 11px !important; } }

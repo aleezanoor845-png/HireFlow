@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AuthenticatedUser } from '../auth/auth.types';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -28,6 +28,7 @@ export class RecruiterController {
   @Get('companies/:companyId/jobs') jobs(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string) { return this.recruiters.listJobs(user.id, companyId); }
   @Post('companies/:companyId/jobs') createJob(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string, @Body() dto: CreateJobDto) { return this.recruiters.createJob(user.id, companyId, dto); }
   @Patch('companies/:companyId/jobs/:jobId') updateJob(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string, @Param('jobId', ParseUUIDPipe) jobId: string, @Body() dto: UpdateJobDto) { return this.recruiters.updateJob(user.id, companyId, jobId, dto); }
+  @Delete('companies/:companyId/jobs/:jobId') deleteJob(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string, @Param('jobId', ParseUUIDPipe) jobId: string) { return this.recruiters.deleteJob(user.id, companyId, jobId); }
 
   @Get('companies/:companyId/applications') applications(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string, @Query('jobId', new ParseUUIDPipe({ optional: true })) jobId?: string) { return this.recruiters.listApplications(user.id, companyId, jobId); }
   @Patch('companies/:companyId/applications/:applicationId/stage') updateStage(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string, @Param('applicationId', ParseUUIDPipe) applicationId: string, @Body() dto: UpdateApplicationStageDto) { return this.recruiters.updateApplicationStage(user.id, companyId, applicationId, dto); }

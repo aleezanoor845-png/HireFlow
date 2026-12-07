@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUrl, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsDateString, IsIn, IsInt, IsOptional, IsString, IsUrl, IsUUID, Matches, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { INTERVIEW_STATUSES, type InterviewStatus } from '../entities/interview.entity';
 
 export class UpdateInterviewDto {
@@ -22,7 +22,9 @@ export class UpdateInterviewDto {
   @IsOptional()
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   @IsString()
+  @MinLength(3)
   @MaxLength(240)
+  @Matches(/^(?=.*\p{L})[\p{L}\p{M}\p{N}][\p{L}\p{M}\p{N} .,'’()#\/-]*$/u, { message: 'Enter a real office address or location with at least one letter.' })
   location?: string | null;
 
   @IsOptional()
@@ -34,6 +36,12 @@ export class UpdateInterviewDto {
   @IsOptional()
   @IsIn(INTERVIEW_STATUSES)
   status?: InterviewStatus;
+
+  @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString()
+  @MaxLength(1000)
+  cancellationReason?: string | null;
 
   @IsOptional()
   @IsArray()

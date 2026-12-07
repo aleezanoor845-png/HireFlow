@@ -39,8 +39,9 @@ export function CandidateCurrent({ application, compact = false }: { application
 }
 
 export function StatusPill({ status }: { status: string }) {
-  const tone = status.toLowerCase().includes('interview') || status.toLowerCase() === 'shortlisted' ? 'gold' : status.toLowerCase() === 'hired' ? 'green' : status.toLowerCase() === 'rejected' ? 'coral' : 'teal';
-  return <span className={`status-pill status-${tone}`}><span />{status}</span>;
+  const isOffer = status.toLowerCase() === 'offer' || status.toLowerCase() === 'offered';
+  const tone = isOffer || status.toLowerCase() === 'hired' ? 'green' : status.toLowerCase().includes('interview') || status.toLowerCase() === 'shortlisted' ? 'gold' : status.toLowerCase() === 'rejected' ? 'coral' : 'teal';
+  return <span className={`status-pill status-${tone} ${isOffer ? 'status-offer' : ''}`}><span />{isOffer ? '✦ ' : ''}{status}</span>;
 }
 
 export function JobCard({ job, onOpen }: { job: Job; onOpen: () => void }) {

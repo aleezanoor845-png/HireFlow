@@ -154,6 +154,9 @@ export class CandidateDatabasePlatform extends CandidatePlatformPort {
         'interview.id AS id', 'interview.applicationId AS "applicationId"', 'interview.startsAt AS "startsAt"',
         'interview.durationMinutes AS "durationMinutes"', 'interview.interviewType AS "interviewType"',
         'interview.status AS status', 'interview.location AS location', 'interview.meetingUrl AS "meetingUrl"',
+        'interview.candidateAvailability AS "candidateAvailability"', 'interview.candidateResponseReason AS "candidateResponseReason"',
+        'interview.candidateResponseMessage AS "candidateResponseMessage"', 'interview.attendanceOutcome AS "attendanceOutcome"',
+        'interview.cancellationReason AS "cancellationReason"',
         'interviewer.fullName AS "interviewerName"',
         'job.title AS "jobTitle"', 'company.name AS "companyName"',
       ])
@@ -174,6 +177,8 @@ export class CandidateDatabasePlatform extends CandidatePlatformPort {
         interviewType: typeLabels[row.interviewType] ?? row.interviewType,
         status: statusLabels[row.status] ?? row.status, location: row.location ?? null, meetingUrl: row.meetingUrl ?? null,
         interviewers: row.interviewerName ? [row.interviewerName] : [],
+        candidateAvailability: row.candidateAvailability ?? 'PENDING', candidateResponseReason: row.candidateResponseReason ?? null,
+        candidateResponseMessage: row.candidateResponseMessage ?? null, attendanceOutcome: row.attendanceOutcome ?? 'PENDING', cancellationReason: row.cancellationReason ?? null,
       });
     }
     return [...grouped.values()];

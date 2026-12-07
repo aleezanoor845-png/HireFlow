@@ -27,6 +27,8 @@ export type CandidateInterview = {
   id: string; applicationId: string; jobTitle: string; companyName: string;
   startsAt: string; durationMinutes: number; interviewType: string; status: string;
   location: string | null; meetingUrl: string | null; interviewers: string[];
+  candidateAvailability: 'PENDING' | 'ATTENDING' | 'DECLINED'; candidateResponseReason: string | null;
+  candidateResponseMessage: string | null; attendanceOutcome: 'PENDING' | 'ATTENDED' | 'NO_SHOW'; cancellationReason: string | null;
 };
 export type DashboardData = {
   candidateName: string | null;

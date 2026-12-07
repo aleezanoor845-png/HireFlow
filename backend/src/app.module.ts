@@ -23,6 +23,7 @@ import { InterviewAssignment } from './interviews/entities/interview-assignment.
 import { InterviewEvaluation } from './interviews/entities/interview-evaluation.entity';
 import { InterviewEvaluation1795973049000 } from './database/migrations/1795973049000-InterviewEvaluation';
 import { JobRequiredSkillImportance1795973050000 } from './database/migrations/1795973050000-JobRequiredSkillImportance';
+import { InterviewWorkflowOutcomes1795973051000 } from './database/migrations/1795973051000-InterviewWorkflowOutcomes';
 import { InterviewsModule } from './interviews/interviews.module';
 
 @Module({
@@ -37,7 +38,7 @@ import { InterviewsModule } from './interviews/interviews.module';
           type: 'postgres' as const,
           url: databaseUrl,
           entities: [CandidateProfile, CandidateSkill, User, Company, CompanyMembership, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory, Interview, InterviewAssignment, InterviewEvaluation],
-          migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000, RecruiterPlatform1795973048000, InterviewEvaluation1795973049000, JobRequiredSkillImportance1795973050000],
+          migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000, RecruiterPlatform1795973048000, InterviewEvaluation1795973049000, JobRequiredSkillImportance1795973050000, InterviewWorkflowOutcomes1795973051000],
           synchronize: false,
           migrationsRun: false,
         };

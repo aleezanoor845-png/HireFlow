@@ -112,10 +112,10 @@ export class RecruiterService {
     const nameChanged = dto.name !== undefined && dto.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase() !== company.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase();
     Object.assign(company, {
       ...(dto.name !== undefined && { name: dto.name }),
-      ...(dto.description !== undefined && { description: dto.description.trim() || null }),
+      ...(dto.description !== undefined && { description: dto.description?.trim() || null }),
       ...(dto.website !== undefined && { website: dto.website || null }),
-      ...(dto.industry !== undefined && { industry: dto.industry.trim() || null }),
-      ...(dto.location !== undefined && { location: dto.location.trim() || null }),
+      ...(dto.industry !== undefined && { industry: dto.industry?.trim() || null }),
+      ...(dto.location !== undefined && { location: dto.location?.trim() || null }),
     });
     if (nameChanged && dto.name) {
       return this.dataSource.transaction(async (manager) => {
@@ -196,6 +196,21 @@ export class RecruiterService {
       }
     });
     return { ...job, requiredSkills: await this.skillItemsFor(job.id) };
+  }
+
+  async deleteJob(userId: string, companyId: string, jobId: string) {
+    await this.requireMembership(userId, companyId);
+    return this.dataSource.transaction(async (manager) => {
+      const jobs = manager.getRepository(Job);
+      const job = await jobs.createQueryBuilder('job').where('job.id = :jobId AND job.companyId = :companyId', { jobId, companyId }).setLock('pessimistic_write').getOne();
+      if (!job) throw new NotFoundException('Job not found for this company.');
+      if (job.status !== 'CLOSED') throw new ConflictException('Only closed roles can be deleted.');
+      const applicationCount = await manager.getRepository(Application).countBy({ jobId });
+      if (applicationCount) throw new ConflictException('This role has applications and must remain in the company history.');
+      await manager.getRepository(JobRequiredSkill).delete({ jobId });
+      await jobs.remove(job);
+      return { deleted: true };
+    });
   }
 
   async listApplications(userId: string, companyId: string, jobId?: string) {
