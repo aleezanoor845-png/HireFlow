@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
-import { ArrayUnique, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength } from 'class-validator';
+import { ArrayUnique, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, Validate } from 'class-validator';
+import { isValidApplicationDeadline } from './application-deadline.validator';
 import type { EmploymentType, JobStatus, WorkMode } from '../entities/job.entity';
 
 export class UpdateJobDto {
@@ -38,6 +39,7 @@ export class UpdateJobDto {
 
   @IsOptional()
   @IsDateString()
+  @Validate(isValidApplicationDeadline)
   deadline?: string | null;
 
   @IsOptional()

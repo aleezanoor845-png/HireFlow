@@ -176,7 +176,9 @@ export class InterviewsService {
         'interview.cancellationReason AS "cancellationReason"', 'evaluation.id AS "evaluationId"',
         'evaluation.overallScore AS "evaluationScore"', 'evaluation.feedback AS "evaluationFeedback"',
       ])
-      .orderBy('interview.startsAt', 'ASC')
+      .orderBy(`CASE WHEN interview.status = 'SCHEDULED' AND interview.startsAt >= CURRENT_TIMESTAMP THEN 0 ELSE 1 END`, 'ASC')
+      .addOrderBy(`CASE WHEN interview.status = 'SCHEDULED' AND interview.startsAt >= CURRENT_TIMESTAMP THEN interview.startsAt END`, 'ASC')
+      .addOrderBy('interview.startsAt', 'DESC')
       .getRawMany();
     return rows.map((row) => ({ ...row, startsAt: new Date(row.startsAt).toISOString(), evaluation: row.evaluationId ? { id: row.evaluationId, overallScore: row.evaluationScore, feedback: row.evaluationFeedback } : null }));
   }
@@ -212,6 +214,9 @@ export class InterviewsService {
       const assignment = await manager.getRepository(InterviewAssignment).findOneBy({ interviewId, interviewerUserId: userId });
       if (!assignment) throw new NotFoundException('Assigned interview not found.');
       if (interview.status !== 'SCHEDULED') throw new ConflictException('Attendance can only be recorded for a scheduled interview.');
+      const interviewDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(interview.startsAt);
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+      if (interviewDay !== today) throw new ConflictException('Attendance can only be recorded on the scheduled interview date.');
       interview.attendanceOutcome = outcome;
       interview.attendanceRecordedByUserId = userId;
       interview.attendanceRecordedAt = new Date();

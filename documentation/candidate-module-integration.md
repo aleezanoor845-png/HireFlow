@@ -1,64 +1,102 @@
-# Candidate module: run notes and integration contracts
+# HireFlow module and integration notes
 
-The candidate module includes the candidate workspace UI, candidate profile and skill-link persistence, private CV storage, and adapters for job, application, interview, and skill data. The Recruiter workspace now manages company profiles, jobs, and application stages through the shared User identities.
+These notes describe the current implementation. The Candidate, Recruiter, and Interviewer workspaces use shared account identities and a PostgreSQL database through NestJS and TypeORM. The application is mounted under `/api`.
 
-## Local development
+## Local setup
 
-Prerequisites: Node.js 20.19+ or 22.12+, PostgreSQL, and npm.
+Use Node.js 20.19+ or 22.12+, npm, and PostgreSQL. Configure `DATABASE_URL`, a private `JWT_SECRET`, `FRONTEND_ORIGIN`, and the frontend API URL using the provided `.env.example` files. `CANDIDATE_DEMO_ADAPTERS=false` selects the database-backed candidate platform; `CANDIDATE_DEV_MODE=false` disables the local candidate identity fallback. Never use sample secrets in production.
 
-1. Copy `backend/.env.example` to `backend/.env`; set `DATABASE_URL` to a local PostgreSQL database you own.
-2. In `backend/`, run `npm ci`, `npm run migration:run`, then `npm run start:dev`.
-3. In `frontend/`, run `npm ci` and `npm run dev`.
-4. Open the Vite URL (normally `http://localhost:5173`). `frontend/.env.example` shows the API URL setting.
+TypeORM schema synchronization and automatic migration execution are disabled. Inspect the migration history and target database before explicitly running migrations. The local database audited for this project already contained all six migrations; do not rerun them there.
 
-`CANDIDATE_DEV_MODE=true` enables one fixed local candidate identity only when the shared authentication middleware has not attached `request.user`. Turn it off when using shared authentication. `CANDIDATE_DEMO_ADAPTERS=true` enables in-memory sample jobs, applications, interviews, and skills; changes to those sample datasets are lost when the backend restarts. Set it to `false` after the recruiter platform migration is applied to use persistent published jobs, applications, and the shared skill catalog. Interviews remain empty until the Interview module is integrated. Candidate profile and skill-link records always use PostgreSQL. These flags are for local development only and are not a substitute for shared services.
+Run `npm ci` in `backend/` and `frontend/`. Start the backend with `npm run start:dev` and the frontend with `npm run dev`. Verification commands are `npm test -- --runInBand` and `npm run build` in `backend/`, and `npm run build` in `frontend/`.
 
-The additive `RecruiterPlatform1795973048000` migration creates the companies, recruiter memberships, shared skills, jobs, required-job-skills, applications, and application-stage-history tables. It is registered after the Candidate and shared User migrations and is not run automatically. Recruiter accounts must already be active shared Users with the `RECRUITER` role; public registration currently creates Candidate accounts only.
+## Shared authentication and account
 
-The Recruiter frontend is available at `/recruiter/login`. Its access token is kept in tab-scoped session storage for the existing 15-minute access-token lifetime; refresh sessions are not implemented yet.
+`AuthModule` provides common registration/login, current account, profile name, avatar, JWT and role guards. `POST /api/auth/register` creates accounts through the registration DTO; Candidate registration creates a candidate profile in the same transaction. The DTO accepts Candidate, Recruiter and Interviewer role values, but there is no recruiter/interviewer invitation or approval workflow. Legacy pending candidate account claiming is refused pending a separate identity verification process.
 
-CV files are stored under `backend/private/cvs` by default, outside the public web root and ignored by Git. Keep this folder private and configure durable private storage for deployment. Uploads are limited to 5 MiB and validated against extension, MIME type, and a file signature; retrieval is through the candidate-owned API route.
+Login is at `/login`; `/register` is the common registration page. Role-specific workspace routing is based on the authenticated role. `ADMIN` is a role value, not an implemented admin workspace. There is no Employee module.
 
-## Candidate API currently exposed
+## Candidate API
 
-All routes have the `/api` prefix. Protected candidate routes expect the shared auth layer to put the authenticated identity on `request.user` with `id` or `sub`, a `role` equal to `CANDIDATE`, and optional `displayName` or `name`. Missing roles are rejected. The optional name is used only for the dashboard greeting; the shared User entity remains the source of account identity. The local identity guard is intentionally small and must be replaced or composed with the team's shared guard at integration time.
+Candidate-owned routes are guarded by `CandidateIdentityGuard`; interview response routes also use JWT and Candidate role guards.
 
-| Method | Route | Use |
-| --- | --- | --- |
-| GET/PATCH | `/candidate/me/profile` | Read/update candidate-owned professional profile fields |
-| GET | `/candidate/skills/catalog` | List skills from the temporary catalog adapter |
-| GET/POST | `/candidate/me/skills` | List selected skills / add `{ "skillId": "<shared-skill-uuid>" }` |
-| DELETE | `/candidate/me/skills/:skillId` | Remove a selected skill |
-| POST/GET | `/candidate/me/cv` | Upload multipart field `file` / securely retrieve own CV |
-| GET | `/candidate/jobs` | Search/filter published jobs (temporary adapter) |
-| GET | `/candidate/jobs/:jobId` | Read a published job (temporary adapter) |
-| POST | `/candidate/jobs/:jobId/applications` | Submit one application (temporary adapter) |
-| GET | `/candidate/me/applications` | List own applications (temporary adapter) |
-| GET | `/candidate/me/applications/:applicationId` | Read own application and stage history (temporary adapter) |
-| GET | `/candidate/me/interviews` | Read candidate-visible interviews (temporary adapter) |
-| GET | `/candidate/me/dashboard` | Candidate-owned summary view over profile and platform data |
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/candidate/me/dashboard` | Candidate summary |
+| GET/PATCH | `/api/candidate/me/profile` | Read/update profile |
+| GET | `/api/candidate/skills/catalog` | Canonical skill catalog in DB mode |
+| GET/POST | `/api/candidate/me/skills` | List/add candidate skills |
+| DELETE | `/api/candidate/me/skills/:skillId` | Remove selected skill |
+| POST/GET/DELETE | `/api/candidate/me/cv` | Upload, download own CV, remove CV |
+| GET | `/api/candidate/jobs` | Search published jobs |
+| GET | `/api/candidate/jobs/:jobId` | Read published job |
+| POST | `/api/candidate/jobs/:jobId/applications` | Apply to a job |
+| GET | `/api/candidate/me/applications` | List own applications |
+| GET | `/api/candidate/me/applications/:applicationId` | Read own application/history |
+| GET | `/api/candidate/me/interviews` | Read interviews for own applications |
+| PATCH | `/api/candidate/me/interviews/:interviewId/response` | Accept/decline and optional reason |
 
-Profile DTO validation is server-side; unknown fields are rejected. Job search accepts `search`, `location`, `employmentType`, `workMode`, `page`, `limit` (1–50), and `sort` (`newest` or `deadline`). A duplicate demo application returns HTTP 409.
+`CandidateModule` uses `CandidateDatabasePlatform` and `CandidateDatabaseSkillCatalog` unless `CANDIDATE_DEMO_ADAPTERS=true`, which selects isolated demo adapters. Demo mode is not persistent and is not suitable for production. Profile and skill services use database entities. Candidate applications and interviews share recruiter/interview records rather than separate mock stores in DB mode.
 
-## Shared integration decisions to agree before replacing adapters
+## Recruiter API
 
-1. **Authentication (Abdul/shared):** guard order and identity shape. The candidate feature expects `request.user.id` (or `sub`) and a candidate role. Agree on role enum spelling and whether the auth guard is global or route-scoped. The frontend API client exposes a token-provider hook; wire that to the shared session without adding another login or JWT implementation.
-2. **User/profile ownership:** the shared `User` remains the source of account name and email. This module does not duplicate those fields or provide account identity edits. Agree on a `GET /users/me` response and which shared service edits name/email before adding them to candidate profile view/edit. Candidate-owned fields remain title, location, phone, summary, years of experience, LinkedIn, portfolio, skills, and CV.
-3. **Skills (shared):** `candidate_skill.skill_id` is a scalar UUID association and the current catalog is temporary. Replace `CandidateDemoSkillCatalog` with the canonical Skill repository/service and agree on skill UUID, label/category, and filtering for active skills. Add the approved foreign key/relation via a reviewed migration when the canonical Skill schema is known.
-4. **Jobs (Ayesha/shared):** replace `CandidatePlatformPort.searchJobs/getJob` with read-only queries against the canonical published Job API/repository. Agree on field names for company name, job status, location/work mode, required skills, deadline/time zone, pagination, and visibility rules.
-5. **Applications (Ayesha/shared):** the current UI calls `POST /candidate/jobs/:jobId/applications`, matching the proposal's candidate-facing example. The team guide also describes a body-based `/applications` option; choose one canonical contract before integration. Application creation must enforce a database unique constraint for `(candidate_id, job_id)` and validate job openness on the server. The candidate response should include own application id, job summary, status, submission date, and candidate-visible stage history ordered oldest first. Application lists and recent activity should be ordered newest first. Recruiter stage writes remain owned by the recruiter module.
-6. **Interviews (Abdul/shared):** provide read-only candidate-visible interviews linked to the candidate's applications, including starts-at with timezone, type/location or meeting link, status, and cancellation/reschedule behavior. Scheduling and assignment remain outside this module.
-7. **CV retrieval for reviewers:** agree on a backend-only authorized service contract for recruiters; do not make CV URLs public. Confirm upload policy and private storage choice for deployment.
-8. **Database integration:** this branch migration creates only `candidate_profile` and `candidate_skill`. `candidate_profile.user_id` and `candidate_skill.skill_id` intentionally have no shared-table foreign keys until the canonical User/Skill entities and ownership are agreed. Do not add duplicate shared entities or enable TypeORM `synchronize`.
-9. **Brand asset:** `frontend/public/assets/hireflow-orca.png` is copied byte-for-byte from the supplied black orca logo reference. Replace it only if the team identifies a different approved original asset; do not redraw or recolor it.
+Recruiter routes require JWT and RECRUITER role; service checks company membership/ownership.
 
-The sample adapters are deliberately isolated behind `CandidatePlatformPort` and `SkillCatalogPort`, so replacing shared dependencies does not require rewriting the candidate pages or candidate-owned profile/CV services.
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/recruiter/me/dashboard` | Recruiter workspace totals |
+| GET | `/api/recruiter/me/companies` | List workspaces |
+| POST | `/api/recruiter/companies` | Create company workspace |
+| GET/PATCH | `/api/recruiter/companies/:companyId` | Read/update company |
+| GET | `/api/recruiter/skills` | Skill catalog |
+| GET/POST | `/api/recruiter/companies/:companyId/jobs` | List/create roles |
+| PATCH/DELETE | `/api/recruiter/companies/:companyId/jobs/:jobId` | Edit/delete a role when allowed |
+| GET | `/api/recruiter/companies/:companyId/applications?jobId=...` | Review applicants |
+| PATCH | `/api/recruiter/companies/:companyId/applications/:applicationId/stage` | Change stage and append history |
 
-## Patterns for the rest of the team
+Closed roles can be revealed in the UI and deleted only when business constraints permit. Application-stage updates persist the current status and history transactionally. Skill similarity uses the database skill catalog and weighted cosine calculation; see `backend/src/recruiter/skill-similarity.ts`.
 
-- Keep feature code inside `frontend/src/features/<feature>/`; use `pages/` for route screens, `components/` for reusable UI, `services/` for API calls, and a feature `types.ts` for that feature's request/response shapes. Use PascalCase React components and camelCase values/functions.
-- Keep HTTP calls in a feature API service. It sets shared headers, applies the shared token provider, and converts API errors into readable messages; pages handle loading, success, empty, and error states.
-- In NestJS, controllers map routes and validated DTOs to services. Services own business rules and TypeORM calls. Keep entities table-focused, use migrations for schema changes, and keep `synchronize` disabled.
-- Use kebab-case filenames and PascalCase class/entity/DTO names. Validate request bodies with DTO decorators; global validation removes no fields silently and rejects unknown fields.
-- Return Nest exceptions for expected failures (`400` validation, `401` unauthenticated, `403` wrong role, `404` missing owned resource, `409` duplicate, `503` shared adapter unavailable). Do not catch and suppress unexpected persistence errors.
-- Put temporary or shared integration behind a clearly named adapter/port and a feature flag. A demo adapter must not be presented as persistent or production-integrated.
+## Interview API
+
+Recruiter interview endpoints require JWT and RECRUITER role; candidate responses require Candidate role; assigned interview endpoints require Interviewer role and service-level assignment checks.
+
+| Method | Route | Purpose |
+|---|---|---|
+| GET | `/api/recruiter/interviewers` | List active interviewer accounts |
+| GET | `/api/recruiter/companies/:companyId/interviews` | List company interviews |
+| POST | `/api/recruiter/companies/:companyId/applications/:applicationId/interviews` | Schedule/assign interview |
+| PATCH | `/api/recruiter/companies/:companyId/interviews/:interviewId` | Reschedule/cancel eligible interview |
+| PATCH | `/api/candidate/me/interviews/:interviewId/response` | Candidate availability response |
+| GET | `/api/interviewer/me/interviews` | List assigned interviews |
+| PATCH | `/api/interviewer/interviews/:interviewId/attendance` | Record attendance/no-show on scheduled date |
+| POST | `/api/interviewer/interviews/:interviewId/evaluation` | Submit eligible evaluation |
+
+Interview availability and interviewer-recorded attendance are separate fields. Attendance is restricted to scheduled interviews on the scheduled calendar date. Evaluation is tied to an assignment and an attended/completed interview. Legacy completed interviews can have pending attendance because the prior workflow did not separately record it; the UI labels this as not separately recorded rather than inventing historical attendance.
+
+## Data ownership and uploads
+
+`users` is the shared identity table. `candidate_profile` belongs to one user; skills connect through `candidate_skill`. Companies, memberships, jobs, required skills, applications and application stage history are shared across Candidate/Recruiter workflows. Interviews connect applications to assignments and evaluations. See `backend/src/database/migrations/` for authoritative foreign keys, constraints and indexes; entity classes often use scalar FK IDs rather than ORM relationship decorators.
+
+CVs and account avatars are validated and stored on local private disk. CV retrieval is authenticated and candidate-scoped. Local disk is not durable on ephemeral hosting; deployment needs persistent private storage. No public CV URL should be exposed.
+
+## Validation and API behavior
+
+Nest global `ValidationPipe` transforms DTOs, whitelists known fields and rejects unknown fields. DTOs validate account/profile, company, job, application, interview, response, attendance and evaluation input. Database constraints enforce additional uniqueness, enum-like values and integrity. Application deadline can be today or later; earlier dates are rejected in DTO/service and frontend.
+
+Expected errors are returned through Nest HTTP exceptions. Frontend feature API helpers send bearer tokens and present readable loading, empty, success and error states. Do not suppress unexpected persistence errors.
+
+## Storage and migration safety
+
+`AppModule` and `backend/src/database/data-source.ts` register the same entities and six migrations. TypeORM `synchronize` and `migrationsRun` are false. Migrations are explicit and must be reviewed against target migration history/schema before execution. Never seed or run migration commands against a database containing important records without a reviewed plan and backup.
+
+The six migrations create candidate profile/skills; shared users; recruiter/company/job/application tables; interview/assignment/evaluation tables; required-skill weights; and interview availability/attendance/cancellation outcomes. The local `hireflow` database was inspected read-only and contained all six.
+
+## Current limitations
+
+- No refresh-token workflow; access tokens expire after 15 minutes.
+- Candidate pending-identity claim requires an unimplemented verification process.
+- No Employee or Admin workspace.
+- No dedicated offer-letter acceptance/negotiation workflow.
+- Skill matching uses exact skill IDs, not aliases/fuzzy matching; empirical performance evaluation is absent.
+- CV/avatar local disk needs persistent private storage for production.
+- No deployment configuration or CI workflow is included.

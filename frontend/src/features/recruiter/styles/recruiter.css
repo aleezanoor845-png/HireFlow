@@ -61,7 +61,8 @@
 .recruiter-company-card { min-height: 220px; position: relative; padding: 20px; border: 1px solid #e9e5db; border-radius: 18px; }
 .recruiter-company-mark { width: 43px; height: 43px; display: inline-grid; place-items: center; margin: 0 10px 13px 0; border-radius: 14px; color: var(--deep-tide); background: var(--mist-aqua); font: 22px "DM Serif Display", Georgia, serif; }
 .recruiter-company-mark.large { width: 61px; height: 61px; flex: none; font-size: 29px; }
-.recruiter-company-card > .eyebrow { vertical-align: 27px; }
+.recruiter-company-card-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 13px; }
+.recruiter-company-card-heading .recruiter-company-mark { margin: 0; }
 .recruiter-company-card h3 { margin: 0 0 5px; font: 23px/1.1 "DM Serif Display", Georgia, serif; }
 .recruiter-company-card p { margin: 0; color: var(--slate); font-size: 12px; }
 .recruiter-company-metrics { display: flex; flex-wrap: wrap; gap: 8px 15px; margin: 16px 0; color: var(--slate); font-size: 11px; }

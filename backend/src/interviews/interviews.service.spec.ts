@@ -24,7 +24,7 @@ describe('InterviewsService', () => {
 
   function queryBuilder<T>(result: T) {
     const builder: any = {};
-    for (const method of ['innerJoin', 'where', 'setLock', 'orderBy', 'select', 'andWhere']) {
+    for (const method of ['innerJoin', 'where', 'setLock', 'orderBy', 'addOrderBy', 'select', 'andWhere']) {
       builder[method] = jest.fn(() => builder);
     }
     builder.getOne = jest.fn().mockResolvedValue(result);
@@ -96,7 +96,7 @@ describe('InterviewsService', () => {
   });
 
   it('records attendance only for an assigned interviewer and saves the authenticated identity', async () => {
-    const interview = { id: 'interview-1', status: 'SCHEDULED', attendanceOutcome: 'PENDING' };
+    const interview = { id: 'interview-1', status: 'SCHEDULED', attendanceOutcome: 'PENDING', startsAt: new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date()) + 'T10:00:00+05:00') };
     const attendanceQuery = queryBuilder(interview);
     const interviewRepository = { createQueryBuilder: jest.fn(() => attendanceQuery), save: jest.fn(async (value) => value) };
     const assignmentRepository = { findOneBy: jest.fn().mockResolvedValue({ interviewId: 'interview-1', interviewerUserId: 'user-1' }) };
@@ -108,6 +108,17 @@ describe('InterviewsService', () => {
       id: 'interview-1', status: 'COMPLETED', attendanceOutcome: 'ATTENDED', attendanceRecordedByUserId: 'user-1',
     }));
     expect(result).toMatchObject({ status: 'COMPLETED', attendanceOutcome: 'ATTENDED' });
+  });
+
+  it('does not allow attendance to be recorded before or after the interview date', async () => {
+    const interview = { id: 'interview-1', status: 'SCHEDULED', attendanceOutcome: 'PENDING', startsAt: new Date('2099-01-01T10:00:00+05:00') };
+    const attendanceQuery = queryBuilder(interview);
+    const interviewRepository = { createQueryBuilder: jest.fn(() => attendanceQuery), save: jest.fn() };
+    const assignmentRepository = { findOneBy: jest.fn().mockResolvedValue({ interviewId: 'interview-1', interviewerUserId: 'user-1' }) };
+    const manager = { getRepository: jest.fn((entity: unknown) => entity === Interview ? interviewRepository : assignmentRepository) };
+    dataSource.transaction.mockImplementation(async (callback: (manager: any) => Promise<unknown>) => callback(manager));
+    await expect(service.recordAttendance('user-1', 'interview-1', 'ATTENDED')).rejects.toBeInstanceOf(ConflictException);
+    expect(interviewRepository.save).not.toHaveBeenCalled();
   });
 
   it.each([

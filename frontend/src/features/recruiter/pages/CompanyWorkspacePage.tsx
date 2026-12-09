@@ -5,6 +5,11 @@ import { recruiterApi, type Company, type Job, type Skill } from '../services/ap
 
 const industryOptions = ['Advertising', 'Agriculture', 'Automotive', 'Banking & Finance', 'Construction', 'Consumer Goods', 'Education', 'Energy', 'Healthcare', 'Hospitality', 'Information Technology', 'Legal', 'Manufacturing', 'Media', 'Pharmaceuticals', 'Retail', 'Skincare & Beauty', 'Telecommunications', 'Transportation', 'Other'];
 
+function localCalendarDate() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 export function CompanyWorkspacePage() {
   const { companyId = '' } = useParams();
   const [company, setCompany] = useState<Company | null>(null);
@@ -50,10 +55,12 @@ export function CompanyWorkspacePage() {
   async function createJob(event: FormEvent) {
     event.preventDefault();
     const nextErrors: Record<string, string> = {};
+    const todayValue = localCalendarDate();
     const letters = (value: string) => (value.match(/\p{L}/gu) ?? []).length;
     if (letters(title.trim()) < 3 || !/^[\p{L}\p{M}\p{N} .&/+()'’\-]+$/u.test(title.trim()) || /(.)\1{3,}/iu.test(title.trim())) nextErrors.title = 'Use a clear role title with at least three letters and standard punctuation.';
     if (letters(location.trim()) < 3 || !/^[\p{L}\p{M}\p{N} .,'’()/-]+$/u.test(location.trim())) nextErrors.location = 'Enter a city, region, or country with at least three letters.';
     if (description.trim().length < 40 || letters(description) < 12 || /(.)\1{8,}/u.test(description.trim())) nextErrors.description = 'Add at least 40 characters of meaningful role detail.';
+    if (deadline && deadline < todayValue) nextErrors.deadline = 'Application deadline must be today or a future date.';
     setFieldErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
     setSaving(true);
@@ -67,7 +74,7 @@ export function CompanyWorkspacePage() {
       await load();
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : 'Job could not be saved.';
-      const target = /title/i.test(message) ? 'title' : /location|city|region|country/i.test(message) ? 'location' : /description|meaningful detail/i.test(message) ? 'description' : '';
+      const target = /title/i.test(message) ? 'title' : /location|city|region|country/i.test(message) ? 'location' : /deadline/i.test(message) ? 'deadline' : /description|meaningful detail/i.test(message) ? 'description' : '';
       if (target) setFieldErrors((current) => ({ ...current, [target]: message }));
       else setError(message);
     }
@@ -147,7 +154,7 @@ export function CompanyWorkspacePage() {
         <label>Work mode<select value={workMode} onChange={(event) => setWorkMode(event.target.value)}><option value="REMOTE">Remote</option><option value="HYBRID">Hybrid</option><option value="ON_SITE">On-site</option></select></label>
         <label>Employment type<select value={employmentType} onChange={(event) => setEmploymentType(event.target.value)}><option value="FULL_TIME">Full-time</option><option value="PART_TIME">Part-time</option><option value="CONTRACT">Contract</option><option value="INTERNSHIP">Internship</option></select></label>
         <label className="recruiter-wide-field">Role description<textarea required minLength={40} maxLength={12000} rows={6} aria-invalid={Boolean(fieldErrors.description)} aria-describedby="job-description-error" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Describe the work, team, and what a successful candidate will contribute." />{fieldErrors.description && <small className="field-error" id="job-description-error" role="alert">{fieldErrors.description}</small>}</label>
-        <label>Application deadline<input type="date" value={deadline} onChange={(event) => setDeadline(event.target.value)} /></label>
+        <label>Application deadline<input type="date" min={localCalendarDate()} aria-invalid={Boolean(fieldErrors.deadline)} aria-describedby="job-deadline-error" value={deadline} onChange={(event) => setDeadline(event.target.value)} />{fieldErrors.deadline && <small className="field-error" id="job-deadline-error" role="alert">{fieldErrors.deadline}</small>}</label>
         <fieldset className="recruiter-wide-field"><legend>Skills for this role</legend><div className="recruiter-skill-picker">{skills.map((skill) => <label key={skill.id}><input type="checkbox" checked={requiredSkillIds.includes(skill.id)} onChange={(event) => setRequiredSkillIds((current) => event.target.checked ? [...current, skill.id] : current.filter((id) => id !== skill.id))} />{skill.name}</label>)}</div></fieldset>
         <div className="recruiter-wide-field recruiter-submit-row"><span>Publish after reviewing the draft.</span><div>{editingJobId && <button type="button" className="button button-secondary" onClick={() => { setEditingJobId(''); setTitle(''); setDescription(''); setLocation(''); setDeadline(''); setRequiredSkillIds([]); }}>Cancel edit</button>}<button className="button button-primary" disabled={saving}>{saving ? 'Saving…' : editingJobId ? 'Save changes' : 'Save draft'} <ArrowRight size={15} /></button></div></div>
       </form>

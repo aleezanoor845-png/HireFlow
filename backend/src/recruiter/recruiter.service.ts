@@ -19,6 +19,18 @@ import { UpdateApplicationStageDto } from './dto/update-application-stage.dto';
 import { cosineSkillSimilarity } from './skill-similarity';
 
 const FINAL_STAGES: ApplicationStatus[] = ['HIRED', 'REJECTED', 'WITHDRAWN'];
+
+function currentCalendarDate() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+}
+
+function validateDeadline(deadline?: string | null) {
+  if (!deadline) return;
+  const parsed = new Date(`${deadline.slice(0, 10)}T00:00:00.000Z`);
+  if (!Number.isFinite(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== deadline.slice(0, 10) || deadline.slice(0, 10) < currentCalendarDate()) {
+    throw new ConflictException('Application deadline must be today or a future date.');
+  }
+}
 export const APPLICATION_STAGE_TRANSITIONS: Record<ApplicationStatus, readonly ApplicationStatus[]> = {
   APPLIED: ['UNDER_REVIEW', 'SHORTLISTED', 'REJECTED'],
   UNDER_REVIEW: ['SHORTLISTED', 'OFFERED', 'REJECTED'],
@@ -147,6 +159,7 @@ export class RecruiterService {
 
   async createJob(userId: string, companyId: string, dto: CreateJobDto) {
     await this.requireMembership(userId, companyId);
+    validateDeadline(dto.deadline);
     const skillIds = dto.requiredSkillIds ?? [];
     await this.assertSkillsExist(skillIds);
     const job = await this.dataSource.transaction(async (manager) => {
@@ -171,6 +184,7 @@ export class RecruiterService {
 
   async updateJob(userId: string, companyId: string, jobId: string, dto: UpdateJobDto) {
     await this.requireMembership(userId, companyId);
+    validateDeadline(dto.deadline);
     const job = await this.jobs.findOneBy({ id: jobId, companyId });
     if (!job) throw new NotFoundException('Job not found for this company.');
     const skillIds = dto.requiredSkillIds;

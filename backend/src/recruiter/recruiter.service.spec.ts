@@ -77,6 +77,19 @@ describe('RecruiterService workflow', () => {
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects a past application deadline before saving a job', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date());
+    const yesterday = new Date(`${today}T00:00:00.000Z`);
+    yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    const deadline = yesterday.toISOString().slice(0, 10);
+    await expect(service.createJob('user-1', 'company-1', {
+      title: 'Frontend Engineer', description: 'Build accessible product interfaces with a collaborative engineering team.',
+      location: 'Islamabad', employmentType: 'FULL_TIME', workMode: 'HYBRID', deadline,
+    })).rejects.toBeInstanceOf(ConflictException);
+    expect(dataSource.transaction).not.toHaveBeenCalled();
+  });
+
   it('keeps a closed role that has application history', async () => {
     memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
     const builder = queryBuilder();
