@@ -35,8 +35,8 @@ describe('validateCvUpload', () => {
     return Buffer.concat([...locals, directory, end]);
   }
 
-  it('accepts a PDF with a matching extension, MIME type, and signature', () => {
-    expect(validateCvUpload({ originalname: 'resume.pdf', mimetype: 'application/pdf', size: 5, buffer: Buffer.from('%PDF-1.7') } as Express.Multer.File, maxBytes)).toBe('.pdf');
+  it('accepts a PDF with a matching extension, MIME type, and signature', async () => {
+    await expect(validateCvUpload({ originalname: 'resume.pdf', mimetype: 'application/pdf', size: 5, buffer: Buffer.from('%PDF-1.7') } as Express.Multer.File, maxBytes)).resolves.toBe('.pdf');
   });
 
   it.each([
@@ -44,30 +44,30 @@ describe('validateCvUpload', () => {
     ['photo.png', 'image/png', Buffer.from([0x89, 0x50, 0x4e, 0x47]), /Image files are not supported/],
     ['archive.zip', 'application/zip', Buffer.from([0x50, 0x4b, 0x03, 0x04]), /ZIP files are not supported/],
     ['program.exe', 'application/octet-stream', Buffer.from('MZ'), /file type is not supported/],
-  ] as const)('explains why %s cannot be uploaded', (name, mimetype, buffer, message) => {
-    expect(() => validateCvUpload({ originalname: name, mimetype, size: buffer.length, buffer } as Express.Multer.File, maxBytes)).toThrow(message);
+  ] as const)('explains why %s cannot be uploaded', async (name, mimetype, buffer, message) => {
+    await expect(validateCvUpload({ originalname: name, mimetype, size: buffer.length, buffer } as Express.Multer.File, maxBytes)).rejects.toThrow(message);
   });
 
-  it('rejects a mismatched extension and content signature', () => {
-    expect(() => validateCvUpload({ originalname: 'resume.pdf', mimetype: 'application/pdf', size: 5, buffer: Buffer.from('not a pdf') } as Express.Multer.File, maxBytes)).toThrow(BadRequestException);
+  it('rejects a mismatched extension and content signature', async () => {
+    await expect(validateCvUpload({ originalname: 'resume.pdf', mimetype: 'application/pdf', size: 5, buffer: Buffer.from('not a pdf') } as Express.Multer.File, maxBytes)).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('rejects oversized uploads', () => {
-    expect(() => validateCvUpload({ originalname: 'resume.pdf', mimetype: 'application/pdf', size: maxBytes + 1, buffer: Buffer.from('%PDF-1.7') } as Express.Multer.File, maxBytes)).toThrow(/maximum file size of 5 MB/);
+  it('rejects oversized uploads', async () => {
+    await expect(validateCvUpload({ originalname: 'resume.pdf', mimetype: 'application/pdf', size: maxBytes + 1, buffer: Buffer.from('%PDF-1.7') } as Express.Multer.File, maxBytes)).rejects.toThrow(/maximum file size of 5 MB/);
   });
 
-  it('rejects unsupported file types', () => {
-    expect(() => validateCvUpload({ originalname: 'resume.exe', mimetype: 'application/octet-stream', size: 3, buffer: Buffer.from('MZ!') } as Express.Multer.File, maxBytes)).toThrow(BadRequestException);
+  it('rejects unsupported file types', async () => {
+    await expect(validateCvUpload({ originalname: 'resume.exe', mimetype: 'application/octet-stream', size: 3, buffer: Buffer.from('MZ!') } as Express.Multer.File, maxBytes)).rejects.toBeInstanceOf(BadRequestException);
   });
 
-  it('accepts a DOCX with the expected Word package entries and XML content', () => {
+  it('accepts a DOCX with the expected Word package entries and XML content', async () => {
     const buffer = docxPackage();
-    expect(validateCvUpload({ originalname: 'resume.docx', mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: buffer.length, buffer } as Express.Multer.File, maxBytes)).toBe('.docx');
+    await expect(validateCvUpload({ originalname: 'resume.docx', mimetype: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: buffer.length, buffer } as Express.Multer.File, maxBytes)).resolves.toBe('.docx');
   });
 
-  it('rejects a renamed ZIP that is not a DOCX package', () => {
+  it('rejects a renamed ZIP that is not a DOCX package', async () => {
     const buffer = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('this is not a Word document')]);
-    expect(() => validateCvUpload({ originalname: 'resume.docx', mimetype: 'application/zip', size: buffer.length, buffer } as Express.Multer.File, maxBytes)).toThrow(/not a valid Word document/);
+    await expect(validateCvUpload({ originalname: 'resume.docx', mimetype: 'application/zip', size: buffer.length, buffer } as Express.Multer.File, maxBytes)).rejects.toThrow(/not a valid Word document/);
   });
 });
 

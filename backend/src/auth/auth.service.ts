@@ -48,13 +48,17 @@ export class AuthService {
           fullName: normalizePersonName(dto.fullName),
           passwordHash,
           role: dto.role,
-          status: USER_STATUSES.ACTIVE,
+          status: dto.role === USER_ROLES.CANDIDATE ? USER_STATUSES.ACTIVE : USER_STATUSES.PENDING,
+          requestedCompanyName: dto.role === USER_ROLES.RECRUITER ? dto.requestedCompanyName?.trim().replace(/\s+/g, ' ') ?? null : null,
         }));
         if (created.role === USER_ROLES.CANDIDATE) {
           await profiles.save(profiles.create({ userId: created.id }));
         }
         return created;
       });
+      if (user.status === USER_STATUSES.PENDING) {
+        return { pendingApproval: true, user: this.toPublicUser(user) };
+      }
       return this.createSessionResponse(user);
     } catch (error) {
       const dbError = error as { code?: string; driverError?: { code?: string; constraint?: string } };

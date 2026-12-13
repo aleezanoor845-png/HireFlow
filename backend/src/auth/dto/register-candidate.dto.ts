@@ -1,5 +1,5 @@
 import { Transform } from 'class-transformer';
-import { IsEmail, IsIn, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf } from 'class-validator';
 import { USER_ROLES } from '../../common/roles';
 import { normalizePersonName, personNamePattern } from '../name-validation';
 
@@ -9,9 +9,15 @@ export class RegisterCandidateDto {
 
   @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
   @IsEmail({ require_tld: true, allow_ip_domain: false }, { message: 'Enter a valid email address with a properly formatted domain.' })
-  @Matches(/^[^@\s]+@gmail\.com$/, { message: 'Only Gmail addresses ending exactly in @gmail.com are accepted.' })
   @MaxLength(254)
   email!: string;
+
+  @ValidateIf((value: RegisterCandidateDto) => value.role === USER_ROLES.RECRUITER)
+  @IsString()
+  @MinLength(2)
+  @MaxLength(160)
+  @Matches(/^(?=.*\p{L})[\p{L}\p{M}\p{N} .&'’()\-/]{2,160}$/u, { message: 'Enter the company name you are requesting to manage.' })
+  requestedCompanyName?: string;
 
   @Transform(({ value }) => typeof value === 'string' ? normalizePersonName(value) : value)
   @IsString()

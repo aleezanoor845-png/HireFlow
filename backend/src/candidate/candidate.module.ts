@@ -21,6 +21,7 @@ import { JobRequiredSkill } from '../recruiter/entities/job-required-skill.entit
 import { Application } from '../recruiter/entities/application.entity';
 import { ApplicationStageHistory } from '../recruiter/entities/application-stage-history.entity';
 import { Interview } from '../interviews/entities/interview.entity';
+import { candidateDemoAdaptersEnabled } from './platform/candidate-demo-config';
 
 @Module({
   imports: [TypeOrmModule.forFeature([CandidateProfile, CandidateSkill, Company, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory, Interview]), AuthModule],
@@ -39,15 +40,15 @@ import { Interview } from '../interviews/entities/interview.entity';
       provide: CANDIDATE_PLATFORM,
       inject: [ConfigService, CandidateDemoPlatform, CandidateDatabasePlatform],
       useFactory: (config: ConfigService, demo: CandidateDemoPlatform, database: CandidateDatabasePlatform) =>
-        config.get('CANDIDATE_DEMO_ADAPTERS') === 'true' ? demo : database,
+        candidateDemoAdaptersEnabled(config) ? demo : database,
     },
     {
       provide: SKILL_CATALOG,
       inject: [ConfigService, CandidateDemoSkillCatalog, CandidateDatabaseSkillCatalog],
       useFactory: (config: ConfigService, demo: CandidateDemoSkillCatalog, database: CandidateDatabaseSkillCatalog) =>
-        config.get('CANDIDATE_DEMO_ADAPTERS') === 'true' ? demo : database,
+        candidateDemoAdaptersEnabled(config) ? demo : database,
     },
   ],
-  exports: [CandidateService],
+  exports: [CandidateService, CandidateCvService],
 })
 export class CandidateModule {}

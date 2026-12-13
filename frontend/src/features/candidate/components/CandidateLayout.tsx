@@ -1,17 +1,20 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { BriefcaseBusiness, CalendarDays, CircleUserRound, LayoutDashboard, LogOut, Menu, Search, X } from 'lucide-react';
+import { BriefcaseBusiness, CalendarDays, CircleUserRound, LayoutDashboard, LogOut, Menu, Search, X, BadgeCheck } from 'lucide-react';
 import { authApi, workspacePathForRole } from '../../../services/auth';
 import type { AuthUser } from '../../../services/auth';
 import { clearAccessToken, readAccessToken } from '../../../services/session';
 import { AccountMenu } from '../../shared/AccountMenu';
 import { useProfileAvatarUrl } from '../../shared/useProfileAvatarUrl';
+import { NotificationBell } from '../../shared/NotificationBell';
+import { OrcaAssistant } from '../../shared/OrcaAssistant';
 
 const links = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/jobs', label: 'Find jobs', icon: Search },
   { to: '/applications', label: 'My applications', icon: BriefcaseBusiness },
   { to: '/interviews', label: 'Interviews', icon: CalendarDays },
+  { to: '/offers', label: 'My offers', icon: BadgeCheck },
   { to: '/profile', label: 'My profile', icon: CircleUserRound },
 ];
 
@@ -99,6 +102,8 @@ export function CandidateLayout() {
           <button className="icon-button mobile-menu" aria-label="Open navigation" onClick={() => setMenuOpen(true)}><Menu size={20} /></button>
           <div className="breadcrumbs"><span>Candidate space</span><span className="crumb-divider">/</span><strong>{links.find((link) => link.to === location.pathname)?.label ?? 'Details'}</strong></div>
           <div className="topbar-actions">
+            <NotificationBell role="CANDIDATE" />
+            <OrcaAssistant role="CANDIDATE" />
           <form className="global-search" onSubmit={searchJobs}><Search size={16} /><input aria-label="Search HireFlow" value={globalSearch} onChange={(event) => setGlobalSearch(event.target.value)} placeholder="Search roles, skills, companies" /><kbd>Enter</kbd></form>
             <button className="icon-button mobile-search-button" aria-label="Search jobs" onClick={() => navigate('/jobs')}><Search size={18} /></button>
             {user && <AccountMenu user={user} roleLabel="Candidate" profilePath="/profile" onLogout={logout} />}

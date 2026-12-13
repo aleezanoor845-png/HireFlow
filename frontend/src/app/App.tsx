@@ -16,6 +16,9 @@ import { InterviewerLayout } from '../features/interviews/components/Interviewer
 import { InterviewerSchedulePage } from '../features/interviews/pages/InterviewerSchedulePage';
 import { CommonAuthPage } from '../features/auth/pages/CommonAuthPage';
 import { AccountProfilePage } from '../features/shared/AccountProfilePage';
+import { AdminDashboardPage } from '../features/admin/pages/AdminDashboardPage';
+import { CandidateOffersPage } from '../features/candidate/pages/CandidateOffersPage';
+import { NotificationHistoryPage } from '../features/shared/NotificationHistoryPage';
 
 export function App() {
   return (
@@ -24,13 +27,16 @@ export function App() {
       <Route path="/register" element={<CommonAuthPage key="register" mode="register" />} />
       <Route path="/recruiter/login" element={<Navigate to="/login" replace />} />
       <Route path="/interviewer/login" element={<Navigate to="/login" replace />} />
+      <Route path="/admin/*" element={<AdminDashboardPage />} />
       <Route path="/interviewer" element={<InterviewerLayout />}>
         <Route index element={<InterviewerSchedulePage />} />
         <Route path="profile" element={<AccountProfilePage />} />
+        <Route path="notifications" element={<NotificationHistoryPage role="INTERVIEWER" />} />
       </Route>
       <Route path="/recruiter" element={<RecruiterLayout />}>
         <Route index element={<RecruiterDashboardPage />} />
         <Route path="profile" element={<AccountProfilePage />} />
+        <Route path="notifications" element={<NotificationHistoryPage role="RECRUITER" />} />
         <Route path="companies/:companyId" element={<CompanyWorkspacePage />} />
         <Route path="companies/:companyId/applications" element={<CompanyApplicationsPage />} />
         <Route path="companies/:companyId/interviews" element={<CompanyInterviewsPage />} />
@@ -43,6 +49,8 @@ export function App() {
         <Route path="applications" element={<ApplicationsPage />} />
         <Route path="applications/:applicationId" element={<ApplicationDetailPage />} />
         <Route path="interviews" element={<InterviewsPage />} />
+        <Route path="offers" element={<CandidateOffersPage />} />
+        <Route path="notifications" element={<NotificationHistoryPage role="CANDIDATE" />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -39,6 +39,11 @@ export function ProfilePage() {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [form, setForm] = useState<ProfileForm>(emptyForm);
   const [catalog, setCatalog] = useState<Skill[]>([]);
+  const skillsByCategory = catalog.reduce<Record<string, Skill[]>>((groups, skill) => {
+    const category = skill.category || 'Other skills';
+    (groups[category] ??= []).push(skill);
+    return groups;
+  }, {});
   const [locationSuggestions, setLocationSuggestions] = useState<AutocompleteSuggestion[]>([]);
   const [skills, setSkills] = useState<Skill[]>([]);
   const [selectedSkill, setSelectedSkill] = useState('');
@@ -350,7 +355,7 @@ export function ProfilePage() {
           <section className="surface skill-section" id="candidate-skills" tabIndex={-1}>
             <div className="section-heading compact-heading"><div><span className="eyebrow">03 · SKILLS</span><h2>Your toolkit</h2><p>Add skills that reflect the work you want to do.</p></div><span className="section-number">03</span></div>
             {skillsError && <Notice tone="info">Skills are unavailable: {skillsError}</Notice>}
-            <div className="skill-picker"><label className="field"><span className="sr-only">Choose a skill</span><select value={selectedSkill} onChange={(event) => setSelectedSkill(event.target.value)} disabled={Boolean(skillsError) || skillsBusy}><option value="">Choose a skill…</option>{catalog.filter((skill) => !skills.some((selected) => selected.id === skill.id)).map((skill) => <option key={skill.id} value={skill.id}>{skill.name} · {skill.category}</option>)}</select></label><button type="button" className="button button-secondary add-skill-button" onClick={addSkill} disabled={!selectedSkill || Boolean(skillsError) || skillsBusy}><Plus size={16} />{skillsBusy ? 'Updating…' : 'Add'}</button></div>
+            <div className="skill-picker"><label className="field"><span className="sr-only">Choose a skill</span><select value={selectedSkill} onChange={(event) => setSelectedSkill(event.target.value)} disabled={Boolean(skillsError) || skillsBusy}><option value="">Choose a skill…</option>{Object.entries(skillsByCategory).map(([category, items]) => <optgroup key={category} label={category}>{items.filter((skill) => !skills.some((selected) => selected.id === skill.id)).map((skill) => <option key={skill.id} value={skill.id}>{skill.name}</option>)}</optgroup>)}</select></label><button type="button" className="button button-secondary add-skill-button" onClick={addSkill} disabled={!selectedSkill || Boolean(skillsError) || skillsBusy}><Plus size={16} />{skillsBusy ? 'Updating…' : 'Add'}</button></div>
             <div className="selected-skills" aria-live="polite">{skills.length ? skills.map((skill) => <span className="selected-skill" key={skill.id}>{skill.name}<button type="button" aria-label={`Remove ${skill.name}`} onClick={() => removeSkill(skill)} disabled={skillsBusy}><Trash2 size={13} /></button></span>) : <p className="empty-inline">Your selected skills will appear here.</p>}</div>
             <p className="field-hint">Skills use the shared platform vocabulary.</p>
           </section>

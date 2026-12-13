@@ -27,10 +27,11 @@ describe('AuthController HTTP contract', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it.each(['CANDIDATE', 'RECRUITER', 'INTERVIEWER'])('registers through the public %s account contract and normalizes email', async (role) => {
-    auth.registerAccount.mockResolvedValue({ accessToken: 'token', user: { role } });
-    await request(app.getHttpServer()).post('/api/auth/register').send({ role, email: ' User@Gmail.com ', fullName: 'User Name', password: 'long-secure-passphrase' })
-      .expect(201).expect({ accessToken: 'token', user: { role } });
-    expect(auth.registerAccount).toHaveBeenCalledWith(expect.objectContaining({ email: 'user@gmail.com', role }));
+    const response = role === 'CANDIDATE' ? { accessToken: 'token', user: { role } } : { pendingApproval: true, user: { role } };
+    auth.registerAccount.mockResolvedValue(response);
+    await request(app.getHttpServer()).post('/api/auth/register').send({ role, requestedCompanyName: role === 'RECRUITER' ? 'Moonlight' : undefined, email: ' User@Example.com ', fullName: 'User Name', password: 'long-secure-passphrase' })
+      .expect(201).expect(response);
+    expect(auth.registerAccount).toHaveBeenCalledWith(expect.objectContaining({ email: 'user@example.com', role, ...(role === 'RECRUITER' ? { requestedCompanyName: 'Moonlight' } : {}) }));
   });
 
   it('requires a supported role selection on registration', async () => {
@@ -52,12 +53,7 @@ describe('AuthController HTTP contract', () => {
     expect(auth.registerAccount).toHaveBeenCalledWith(expect.objectContaining({ fullName: 'Élodie García-Müller' }));
   });
 
-  it.each(['aleeza@123gmail.com', 'aleeza@123.com', 'aleeza@yahoo.com', 'aleeza@hotmail.com', 'aleeza@gmail.co', 'aleeza@gmail.com.pk'])('accepts only the exact Gmail registration domain: %s', async (email) => {
-    await request(app.getHttpServer()).post('/api/auth/register').send({ role: 'CANDIDATE', email, fullName: 'Eliza Noor', password: 'long-secure-passphrase' }).expect(400);
-    expect(auth.registerAccount).not.toHaveBeenCalled();
-  });
-
-  it.each(['aleeza@gmail.com', 'aleeza123@gmail.com', 'aleeza.noor@gmail.com', 'aleeza2026@gmail.com'])('accepts a Gmail registration address: %s', async (email) => {
+  it.each(['aleeza@yahoo.com', 'aleeza@hotmail.com', 'aleeza@university.edu.pk'])('accepts a valid non-Gmail registration address: %s', async (email) => {
     auth.registerAccount.mockResolvedValue({ accessToken: 'token', user: { role: 'CANDIDATE' } });
     await request(app.getHttpServer()).post('/api/auth/register').send({ role: 'CANDIDATE', email: ` ${email.toUpperCase()} `, fullName: 'Eliza Noor', password: 'long-secure-passphrase' }).expect(201);
     expect(auth.registerAccount).toHaveBeenCalledWith(expect.objectContaining({ email }));
@@ -78,9 +74,10 @@ describe('AuthController HTTP contract', () => {
     expect(auth.login).toHaveBeenCalledWith({ email: 'user@example.com', password, role: 'CANDIDATE' });
   });
 
-  it('rejects login requests that omit or do not support a selected portal role', async () => {
+  it('requires a supported role selection on login and permits provisioned Admin login', async () => {
     await request(app.getHttpServer()).post('/api/auth/login').send({ email: 'user@example.com', password: 'secret' }).expect(400);
-    await request(app.getHttpServer()).post('/api/auth/login').send({ role: 'ADMIN', email: 'user@example.com', password: 'secret' }).expect(400);
-    expect(auth.login).not.toHaveBeenCalled();
+    auth.login.mockResolvedValue({ accessToken: 'admin-token', user: { role: 'ADMIN' } });
+    await request(app.getHttpServer()).post('/api/auth/login').send({ role: 'ADMIN', email: 'user@example.com', password: 'secret' }).expect(200);
+    expect(auth.login).toHaveBeenCalledWith({ role: 'ADMIN', email: 'user@example.com', password: 'secret' });
   });
 });

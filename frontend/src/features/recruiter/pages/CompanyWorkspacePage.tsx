@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, BriefcaseBusiness, CalendarDays, UsersRound } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { recruiterApi, type Company, type Job, type Skill } from '../services/api';
+import { recruiterApi, type Company, type Job, type JobSkillRequirement, type JobSkillSuggestion, type Skill } from '../services/api';
 
 const industryOptions = ['Advertising', 'Agriculture', 'Automotive', 'Banking & Finance', 'Construction', 'Consumer Goods', 'Education', 'Energy', 'Healthcare', 'Hospitality', 'Information Technology', 'Legal', 'Manufacturing', 'Media', 'Pharmaceuticals', 'Retail', 'Skincare & Beauty', 'Telecommunications', 'Transportation', 'Other'];
 
@@ -33,7 +33,15 @@ export function CompanyWorkspacePage() {
   const [employmentType, setEmploymentType] = useState('FULL_TIME');
   const [workMode, setWorkMode] = useState('HYBRID');
   const [deadline, setDeadline] = useState('');
-  const [requiredSkillIds, setRequiredSkillIds] = useState<string[]>([]);
+  const [skillRequirements, setSkillRequirements] = useState<JobSkillRequirement[]>([]);
+  const [skillSuggestions, setSkillSuggestions] = useState<{ requiredSkills: JobSkillSuggestion[]; optionalSkills: JobSkillSuggestion[] } | null>(null);
+  const [suggestingSkills, setSuggestingSkills] = useState(false);
+  const [skillSuggestionError, setSkillSuggestionError] = useState('');
+  const skillsByCategory = skills.reduce<Record<string, Skill[]>>((groups, skill) => {
+    const category = skill.category || 'Other skills';
+    (groups[category] ??= []).push(skill);
+    return groups;
+  }, {});
 
   async function load() {
     try {
@@ -66,10 +74,10 @@ export function CompanyWorkspacePage() {
     setSaving(true);
     setError('');
     try {
-      const data = { title, description, location, employmentType, workMode, deadline: deadline || (editingJobId ? null : undefined), requiredSkillIds };
+      const data = { title, description, location, employmentType, workMode, deadline: deadline || (editingJobId ? null : undefined), skillRequirements };
       if (editingJobId) await recruiterApi.updateJob(companyId, editingJobId, data);
       else await recruiterApi.createJob(companyId, data);
-      setTitle(''); setDescription(''); setLocation(''); setDeadline(''); setRequiredSkillIds([]);
+      setTitle(''); setDescription(''); setLocation(''); setDeadline(''); setSkillRequirements([]); setSkillSuggestions(null);
       setEditingJobId('');
       await load();
     } catch (cause) {
@@ -117,7 +125,27 @@ export function CompanyWorkspacePage() {
     setEmploymentType(job.employmentType);
     setWorkMode(job.workMode);
     setDeadline(job.deadline?.slice(0, 10) ?? '');
-    setRequiredSkillIds(job.requiredSkills.map((skill) => skill.id));
+    setSkillRequirements(job.requiredSkills.map((skill) => ({ skillId: skill.id, weight: skill.weight ?? 1 })));
+    setSkillSuggestions(null);
+  }
+
+  function toggleSkillRequirement(item: JobSkillRequirement) {
+    const key = item.skillId ? `id:${item.skillId}` : `name:${item.name?.trim().toLocaleLowerCase()}`;
+    setSkillRequirements((current) => current.some((skill) => (skill.skillId ? `id:${skill.skillId}` : `name:${skill.name?.trim().toLocaleLowerCase()}`) === key)
+      ? current.filter((skill) => (skill.skillId ? `id:${skill.skillId}` : `name:${skill.name?.trim().toLocaleLowerCase()}`) !== key)
+      : [...current, item]);
+  }
+
+  async function analyzeJobDescription() {
+    if (title.trim().length < 3 || description.trim().length < 40) {
+      setSkillSuggestionError('Add a role title and at least 40 characters of description before analyzing skills.');
+      return;
+    }
+    setSuggestingSkills(true);
+    setSkillSuggestionError('');
+    try { setSkillSuggestions(await recruiterApi.suggestJobSkills(companyId, title, description)); }
+    catch (cause) { setSkillSuggestionError(cause instanceof Error ? cause.message : 'Job description skill suggestions are unavailable.'); }
+    finally { setSuggestingSkills(false); }
   }
 
   async function changeStatus(job: Job) {
@@ -155,8 +183,8 @@ export function CompanyWorkspacePage() {
         <label>Employment type<select value={employmentType} onChange={(event) => setEmploymentType(event.target.value)}><option value="FULL_TIME">Full-time</option><option value="PART_TIME">Part-time</option><option value="CONTRACT">Contract</option><option value="INTERNSHIP">Internship</option></select></label>
         <label className="recruiter-wide-field">Role description<textarea required minLength={40} maxLength={12000} rows={6} aria-invalid={Boolean(fieldErrors.description)} aria-describedby="job-description-error" value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Describe the work, team, and what a successful candidate will contribute." />{fieldErrors.description && <small className="field-error" id="job-description-error" role="alert">{fieldErrors.description}</small>}</label>
         <label>Application deadline<input type="date" min={localCalendarDate()} aria-invalid={Boolean(fieldErrors.deadline)} aria-describedby="job-deadline-error" value={deadline} onChange={(event) => setDeadline(event.target.value)} />{fieldErrors.deadline && <small className="field-error" id="job-deadline-error" role="alert">{fieldErrors.deadline}</small>}</label>
-        <fieldset className="recruiter-wide-field"><legend>Skills for this role</legend><div className="recruiter-skill-picker">{skills.map((skill) => <label key={skill.id}><input type="checkbox" checked={requiredSkillIds.includes(skill.id)} onChange={(event) => setRequiredSkillIds((current) => event.target.checked ? [...current, skill.id] : current.filter((id) => id !== skill.id))} />{skill.name}</label>)}</div></fieldset>
-        <div className="recruiter-wide-field recruiter-submit-row"><span>Publish after reviewing the draft.</span><div>{editingJobId && <button type="button" className="button button-secondary" onClick={() => { setEditingJobId(''); setTitle(''); setDescription(''); setLocation(''); setDeadline(''); setRequiredSkillIds([]); }}>Cancel edit</button>}<button className="button button-primary" disabled={saving}>{saving ? 'Saving…' : editingJobId ? 'Save changes' : 'Save draft'} <ArrowRight size={15} /></button></div></div>
+        <fieldset className="recruiter-wide-field"><legend>Required skills and competencies</legend><p className="recruiter-muted">Select catalog skills or analyze the description for evidence-backed suggestions. Suggestions are never saved until you select them.</p><button type="button" className="button button-secondary" disabled={suggestingSkills} onClick={() => void analyzeJobDescription()}>{suggestingSkills ? 'Analyzing description…' : 'Suggest from description'}</button>{skillSuggestionError && <p className="recruiter-error" role="alert">{skillSuggestionError}</p>}{skillSuggestions && <div className="job-skill-suggestions"><h3>Suggested requirements — review before saving</h3>{skillSuggestions.requiredSkills.length === 0 && skillSuggestions.optionalSkills.length === 0 && <p>No skill requirements with clear supporting text were found. You can still select skills manually.</p>}{skillSuggestions.requiredSkills.map((item) => <label key={`required-${item.canonicalName}`}><input type="checkbox" checked={skillRequirements.some((entry) => entry.skillId ? entry.skillId === item.skillId : entry.name?.toLocaleLowerCase() === item.canonicalName)} onChange={() => toggleSkillRequirement(item.skillId ? { skillId: item.skillId, weight: item.weight } : { name: item.name, weight: item.weight })} /><span><strong>{item.name}</strong> · Required · Importance {item.weight}<small>Evidence: “{item.evidence}”</small></span></label>)}{skillSuggestions.optionalSkills.length > 0 && <div className="job-optional-suggestions"><h4>Optional suggestions (not saved or included in matching)</h4>{skillSuggestions.optionalSkills.map((item) => <p key={`optional-${item.canonicalName}`}><strong>{item.name}</strong> · Suggested as optional<small>Evidence: “{item.evidence}”</small></p>)}</div>}</div>}{skills.length ? Object.entries(skillsByCategory).map(([category, items]) => <section className="recruiter-skill-category" key={category}><h3>{category}</h3><div className="recruiter-skill-picker">{items.map((skill) => <label key={skill.id}><input type="checkbox" checked={skillRequirements.some((item) => item.skillId === skill.id)} onChange={() => toggleSkillRequirement({ skillId: skill.id, weight: 1 })} />{skill.name}</label>)}</div></section>) : <p className="recruiter-muted">The shared skill catalogue is unavailable.</p>}{skillRequirements.length > 0 && <div className="selected-job-skills"><h3>Selected requirements and importance</h3>{skillRequirements.map((item, index) => { const skill = skills.find((candidate) => candidate.id === item.skillId); const label = skill?.name ?? item.name ?? 'Skill'; return <label key={item.skillId ?? item.name}><span>{label}</span><select aria-label={`Importance for ${label}`} value={item.weight} onChange={(event) => setSkillRequirements((current) => current.map((existing, row) => row === index ? { ...existing, weight: Number(event.target.value) } : existing))}><option value={1}>Standard</option><option value={2}>Important</option><option value={3}>Essential</option></select></label>; })}</div>}</fieldset>
+        <div className="recruiter-wide-field recruiter-submit-row"><span>Publish after reviewing the draft.</span><div>{editingJobId && <button type="button" className="button button-secondary" onClick={() => { setEditingJobId(''); setTitle(''); setDescription(''); setLocation(''); setDeadline(''); setSkillRequirements([]); setSkillSuggestions(null); }}>Cancel edit</button>}<button className="button button-primary" disabled={saving}>{saving ? 'Saving…' : editingJobId ? 'Save changes' : 'Save draft'} <ArrowRight size={15} /></button></div></div>
       </form>
     </section>
   </div>;

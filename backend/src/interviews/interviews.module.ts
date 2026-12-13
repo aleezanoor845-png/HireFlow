@@ -13,6 +13,8 @@ import { InterviewerController } from './interviewer.controller';
 import { InterviewsService } from './interviews.service';
 import { RecruiterInterviewsController } from './recruiter-interviews.controller';
 import { CandidateInterviewsController } from './candidate-interviews.controller';
+import { InterviewKit } from './entities/interview-kit.entity';
+import { InterviewQuestionTemplate } from './entities/interview-question-template.entity';
 
 @Module({
   imports: [
@@ -21,6 +23,8 @@ import { CandidateInterviewsController } from './candidate-interviews.controller
       Interview,
       InterviewAssignment,
       InterviewEvaluation,
+      InterviewKit,
+      InterviewQuestionTemplate,
       User,
       Application,
       ApplicationStageHistory,

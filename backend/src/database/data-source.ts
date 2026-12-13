@@ -20,11 +20,18 @@ import { InterviewEvaluation } from '../interviews/entities/interview-evaluation
 import { InterviewEvaluation1795973049000 } from './migrations/1795973049000-InterviewEvaluation';
 import { JobRequiredSkillImportance1795973050000 } from './migrations/1795973050000-JobRequiredSkillImportance';
 import { InterviewWorkflowOutcomes1795973051000 } from './migrations/1795973051000-InterviewWorkflowOutcomes';
+import { AccountApprovalAndOffers1795973052000 } from './migrations/1795973052000-AccountApprovalAndOffers';
+import { OfferLetter } from '../offers/entities/offer-letter.entity';
+import { IndustrySkillCatalog1795973053000 } from './migrations/1795973053000-IndustrySkillCatalog';
+import { InterviewKit } from '../interviews/entities/interview-kit.entity';
+import { InterviewQuestionTemplate } from '../interviews/entities/interview-question-template.entity';
+import { Notification } from '../notifications/notification.entity';
+import { InterviewOffersNotifications1795973054000 } from './migrations/1795973054000-InterviewOffersNotifications';
 
 export default new DataSource({
   type: 'postgres',
   url: process.env.DATABASE_URL,
-  entities: [CandidateProfile, CandidateSkill, User, Company, CompanyMembership, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory, Interview, InterviewAssignment, InterviewEvaluation],
-  migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000, RecruiterPlatform1795973048000, InterviewEvaluation1795973049000, JobRequiredSkillImportance1795973050000, InterviewWorkflowOutcomes1795973051000],
+  entities: [CandidateProfile, CandidateSkill, User, Company, CompanyMembership, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory, Interview, InterviewAssignment, InterviewEvaluation, InterviewKit, InterviewQuestionTemplate, OfferLetter, Notification],
+  migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000, RecruiterPlatform1795973048000, InterviewEvaluation1795973049000, JobRequiredSkillImportance1795973050000, InterviewWorkflowOutcomes1795973051000, AccountApprovalAndOffers1795973052000, IndustrySkillCatalog1795973053000, InterviewOffersNotifications1795973054000],
   synchronize: false,
 });

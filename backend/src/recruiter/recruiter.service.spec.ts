@@ -1,10 +1,12 @@
 import { ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Application } from './entities/application.entity';
+import { OfferLetter } from '../offers/entities/offer-letter.entity';
 import { ApplicationStageHistory } from './entities/application-stage-history.entity';
 import { Company } from './entities/company.entity';
 import { CompanyMembership } from './entities/company-membership.entity';
 import { Job } from './entities/job.entity';
 import { JobRequiredSkill } from './entities/job-required-skill.entity';
+import { Skill } from './entities/skill.entity';
 import { RecruiterService } from './recruiter.service';
 
 function queryBuilder() {
@@ -21,7 +23,8 @@ describe('RecruiterService workflow', () => {
   const memberships = { findOneBy: jest.fn() };
   const companies = { findOne: jest.fn(), findOneBy: jest.fn(), findOneByOrFail: jest.fn(), save: jest.fn() };
   const jobs = { findOneBy: jest.fn() };
-  const skills = { countBy: jest.fn() };
+  const skills = { countBy: jest.fn(), find: jest.fn() };
+  const aiProvider = { isEnabled: jest.fn(() => false), model: jest.fn(), getClient: jest.fn(), createStructuredOutput: jest.fn(), providerError: jest.fn((error: unknown) => error) };
   const jobSkills = { createQueryBuilder: jest.fn() };
   const applications = { createQueryBuilder: jest.fn() };
   const history = { find: jest.fn() };
@@ -39,10 +42,13 @@ describe('RecruiterService workflow', () => {
     applications as never,
     history as never,
     candidateSkills as never,
+    { download: jest.fn(), readForAuthorizedRecruiter: jest.fn() } as never,
+    aiProvider as never,
   );
 
   beforeEach(() => {
     jest.clearAllMocks();
+    aiProvider.isEnabled.mockReturnValue(false);
     transactionRepositories.clear();
     dataSource.transaction.mockImplementation((work) => work(manager));
   });
@@ -123,6 +129,7 @@ describe('RecruiterService workflow', () => {
       save: jest.fn(async (value) => ({ id: 'job-1', ...value })),
     };
     const requiredSkillRepository = { insert: jest.fn().mockResolvedValue(undefined) };
+    transactionRepositories.set(Skill, { find: jest.fn().mockResolvedValue([{ id: 'skill-1', name: 'React', normalizedName: 'react' }]) });
     transactionRepositories.set(Job, jobRepository);
     transactionRepositories.set(JobRequiredSkill, requiredSkillRepository);
     const skillQuery = queryBuilder();
@@ -134,7 +141,7 @@ describe('RecruiterService workflow', () => {
       employmentType: 'FULL_TIME', workMode: 'REMOTE', requiredSkillIds: ['skill-1'],
     });
     expect(jobRepository.save).toHaveBeenCalledWith(expect.objectContaining({ companyId: 'company-1', createdByUserId: 'user-1', status: 'DRAFT' }));
-    expect(requiredSkillRepository.insert).toHaveBeenCalledWith([{ jobId: 'job-1', skillId: 'skill-1' }]);
+    expect(requiredSkillRepository.insert).toHaveBeenCalledWith([{ jobId: 'job-1', skillId: 'skill-1', weight: 1 }]);
 
     const draft = { id: 'job-1', companyId: 'company-1', title: 'Frontend Engineer', description: 'Build interfaces.', location: 'Remote', employmentType: 'FULL_TIME', workMode: 'REMOTE', status: 'DRAFT', deadline: null, postedAt: null };
     jobs.findOneBy.mockResolvedValue(draft);
@@ -142,6 +149,66 @@ describe('RecruiterService workflow', () => {
     await service.updateJob('user-1', 'company-1', 'job-1', { status: 'PUBLISHED' });
     expect(draft.status).toBe('PUBLISHED');
     expect(draft.postedAt).toBeInstanceOf(Date);
+  });
+
+  it('upserts selected job-specific skills once and returns persisted requirements with weights', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
+    const jobRepository = {
+      create: jest.fn((value) => value),
+      save: jest.fn(async (value) => ({ id: 'job-custom', ...value })),
+    };
+    const requirementsRepository = { insert: jest.fn().mockResolvedValue(undefined) };
+    transactionRepositories.set(Job, jobRepository);
+    transactionRepositories.set(JobRequiredSkill, requirementsRepository);
+    transactionRepositories.set(Skill, { find: jest.fn().mockResolvedValue([{ id: 'react-id', name: 'React', normalizedName: 'react' }]) });
+    manager.query.mockImplementation(async (sql: string) => sql.startsWith('INSERT INTO skills')
+      ? [{ id: 'finance-id', name: 'Financial reporting', normalizedName: 'financial reporting', category: 'Job-specific' }]
+      : []);
+    const savedRequirements = [
+      { id: 'finance-id', name: 'Financial reporting', category: 'Job-specific', weight: 3 },
+      { id: 'react-id', name: 'React', category: 'Frontend', weight: 2 },
+    ];
+    const query = queryBuilder();
+    query.getRawMany.mockResolvedValue(savedRequirements);
+    jobSkills.createQueryBuilder.mockReturnValue(query);
+
+    const result = await service.createJob('user-1', 'company-1', {
+      title: 'Finance Product Engineer', description: 'Build financial reporting features.', location: 'Remote',
+      employmentType: 'FULL_TIME', workMode: 'REMOTE',
+      skillRequirements: [
+        { name: 'Financial reporting', weight: 3 },
+        { skillId: 'react-id', weight: 1 },
+        { name: 'React.js', weight: 2 },
+      ],
+    });
+
+    expect(manager.query).toHaveBeenCalledWith(
+      expect.stringContaining('ON CONFLICT (normalized_name) DO NOTHING RETURNING id'),
+      ['Financial reporting', 'financial reporting'],
+    );
+    expect(requirementsRepository.insert).toHaveBeenCalledWith([
+      { jobId: 'job-custom', skillId: 'finance-id', weight: 3 },
+      { jobId: 'job-custom', skillId: 'react-id', weight: 2 },
+    ]);
+    expect(result.requiredSkills).toEqual(savedRequirements);
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('analyzes descriptions only for company members and returns evidence-backed suggestions', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
+    aiProvider.isEnabled.mockReturnValue(true);
+    aiProvider.createStructuredOutput.mockResolvedValue(JSON.stringify({ requiredSkills: [{ name: 'Financial reporting', evidence: 'financial reporting', weight: 3 }], optionalSkills: [], responsibilities: [] }));
+    skills.find.mockResolvedValue([]);
+    const result = await service.suggestJobSkills('user-1', 'company-1', { title: 'Finance Officer', description: 'This finance role includes financial reporting and supports monthly close activities.' });
+    expect(result.requiredSkills[0]).toMatchObject({ canonicalName: 'financial reporting', evidence: 'financial reporting', weight: 3, skillId: null });
+    expect(aiProvider.createStructuredOutput).toHaveBeenCalledWith('CV_AI_ENABLED', expect.objectContaining({ name: 'job_skill_suggestions', maxOutputTokens: 1600, schema: expect.any(Object) }), expect.any(AbortSignal));
+    expect(memberships.findOneBy).toHaveBeenCalledWith({ userId: 'user-1', companyId: 'company-1' });
+  });
+
+  it('does not ask the provider for skills outside an authorized company', async () => {
+    memberships.findOneBy.mockResolvedValue(null);
+    await expect(service.suggestJobSkills('user-1', 'other-company', { title: 'Finance Officer', description: 'This finance role includes financial reporting and supports monthly close activities.' })).rejects.toBeInstanceOf(NotFoundException);
+    expect(aiProvider.getClient).not.toHaveBeenCalled();
   });
 
   it('lists only applications belonging to an authorized company and includes saved stage history', async () => {
@@ -161,7 +228,8 @@ describe('RecruiterService workflow', () => {
 
     expect(query.where).toHaveBeenCalledWith('job.companyId = :companyId', { companyId: 'company-1' });
     expect(result[0].history).toEqual([{ applicationId: 'application-1', newStatus: 'UNDER_REVIEW' }]);
-    expect(result[0].skillMatch).toMatchObject({ method: 'weighted-cosine', score: 100, matchedSkills: ['React'], missingSkills: [] });
+    expect(result[0].skillMatch).toBeNull();
+    expect(candidateSkills.createQueryBuilder).not.toHaveBeenCalled();
   });
 
   it('updates a valid application stage and saves its history in the same transaction', async () => {
@@ -181,6 +249,105 @@ describe('RecruiterService workflow', () => {
       applicationId: 'application-1', changedByUserId: 'user-1', previousStatus: 'APPLIED', newStatus: 'UNDER_REVIEW', note: 'Review started.',
     }));
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('generates an offer letter in the same transaction when an application moves to OFFERED', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
+    const application = { id: 'application-1', status: 'INTERVIEW_SCHEDULED' };
+    const applicationQuery = queryBuilder(); applicationQuery.getOne.mockResolvedValue(application);
+    const applicationRepository = { createQueryBuilder: jest.fn(() => applicationQuery), save: jest.fn(async (value) => value) };
+    const historyRepository = { save: jest.fn().mockResolvedValue({}) };
+    let insert: any;
+    insert = { insert: jest.fn(() => insert), values: jest.fn(() => insert), orIgnore: jest.fn(() => insert), execute: jest.fn().mockResolvedValue(undefined) };
+    const offerRepository = { createQueryBuilder: jest.fn(() => insert) };
+    transactionRepositories.set(Application, applicationRepository);
+    transactionRepositories.set(ApplicationStageHistory, historyRepository);
+    transactionRepositories.set(OfferLetter, offerRepository);
+    manager.query.mockResolvedValue([{ candidateName: 'Candidate', companyName: 'Moonlight', jobTitle: 'Engineer' }]);
+
+    const result = await service.updateApplicationStage('user-1', 'company-1', 'application-1', { status: 'OFFERED' });
+
+    expect(result.status).toBe('OFFERED');
+    expect(insert.values).toHaveBeenCalledWith(expect.objectContaining({ applicationId: 'application-1', createdByUserId: 'user-1', candidateName: 'Candidate', companyName: 'Moonlight', jobTitle: 'Engineer', letterText: expect.stringContaining('Offer of Employment') }));
+    expect(insert.orIgnore).toHaveBeenCalled();
+    expect(historyRepository.save).toHaveBeenCalled();
+    expect(dataSource.transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not create another offer when an OFFERED application moves to HIRED', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
+    const application = { id: 'application-1', status: 'OFFERED' };
+    const applicationQuery = queryBuilder(); applicationQuery.getOne.mockResolvedValue(application);
+    const applicationRepository = { createQueryBuilder: jest.fn(() => applicationQuery), save: jest.fn(async (value) => value) };
+    const historyRepository = { save: jest.fn().mockResolvedValue({}) };
+    const offerRepository = { exist: jest.fn().mockResolvedValue(true) };
+    transactionRepositories.set(Application, applicationRepository);
+    transactionRepositories.set(ApplicationStageHistory, historyRepository);
+    transactionRepositories.set(OfferLetter, offerRepository);
+
+    const result = await service.updateApplicationStage('user-1', 'company-1', 'application-1', { status: 'HIRED' });
+
+    expect(result.status).toBe('HIRED');
+    expect(historyRepository.save).toHaveBeenCalledWith(expect.objectContaining({ previousStatus: 'OFFERED', newStatus: 'HIRED' }));
+    expect(manager.query).not.toHaveBeenCalled();
+    expect(transactionRepositories.has(OfferLetter)).toBe(true);
+  });
+
+  it('handles a repeated OFFERED request without duplicating stage history or offer records', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'RECRUITER' });
+    const application = { id: 'application-1', status: 'OFFERED' };
+    const applicationQuery = queryBuilder(); applicationQuery.getOne.mockResolvedValue(application);
+    const applicationRepository = { createQueryBuilder: jest.fn(() => applicationQuery), save: jest.fn() };
+    const historyRepository = { save: jest.fn() };
+    let insert: any;
+    insert = { insert: jest.fn(() => insert), values: jest.fn(() => insert), orIgnore: jest.fn(() => insert), execute: jest.fn().mockResolvedValue(undefined) };
+    transactionRepositories.set(Application, applicationRepository);
+    transactionRepositories.set(ApplicationStageHistory, historyRepository);
+    transactionRepositories.set(OfferLetter, { createQueryBuilder: jest.fn(() => insert) });
+    manager.query.mockResolvedValue([{ candidateName: 'Candidate', companyName: 'Moonlight', jobTitle: 'Engineer' }]);
+
+    await expect(service.updateApplicationStage('user-1', 'company-1', 'application-1', { status: 'OFFERED' }))
+      .resolves.toBe(application);
+
+    expect(applicationQuery.setLock).toHaveBeenCalledWith('pessimistic_write');
+    expect(applicationRepository.save).not.toHaveBeenCalled();
+    expect(historyRepository.save).not.toHaveBeenCalled();
+    expect(insert.orIgnore).toHaveBeenCalled();
+    expect(insert.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back the OFFERED transition when offer persistence fails', async () => {
+    memberships.findOneBy.mockResolvedValue({ membershipRole: 'OWNER' });
+    const application = { id: 'application-1', status: 'SHORTLISTED' };
+    const applicationQuery = queryBuilder(); applicationQuery.getOne.mockResolvedValue(application);
+    const applicationRepository = { createQueryBuilder: jest.fn(() => applicationQuery), save: jest.fn(async (value) => value) };
+    const historyRepository = { save: jest.fn().mockResolvedValue({}) };
+    let insert: any;
+    insert = { insert: jest.fn(() => insert), values: jest.fn(() => insert), orIgnore: jest.fn(() => insert), execute: jest.fn().mockRejectedValue(new Error('database write failed')) };
+    transactionRepositories.set(Application, applicationRepository);
+    transactionRepositories.set(ApplicationStageHistory, historyRepository);
+    transactionRepositories.set(OfferLetter, { createQueryBuilder: jest.fn(() => insert) });
+    manager.query.mockResolvedValue([{ candidateName: 'Candidate', companyName: 'Moonlight', jobTitle: 'Engineer' }]);
+    let rolledBack = false;
+    dataSource.transaction.mockImplementation(async (work) => {
+      try { return await work(manager); }
+      catch (error) { rolledBack = true; throw error; }
+    });
+
+    await expect(service.updateApplicationStage('user-1', 'company-1', 'application-1', { status: 'OFFERED' }))
+      .rejects.toThrow('database write failed');
+
+    expect(applicationRepository.save).toHaveBeenCalledWith(expect.objectContaining({ status: 'OFFERED' }));
+    expect(historyRepository.save).toHaveBeenCalledWith(expect.objectContaining({ newStatus: 'OFFERED' }));
+    expect(insert.execute).toHaveBeenCalledTimes(1);
+    expect(rolledBack).toBe(true);
+  });
+
+  it('does not generate an offer for an unauthorized company recruiter', async () => {
+    memberships.findOneBy.mockResolvedValue(null);
+    await expect(service.updateApplicationStage('user-2', 'company-1', 'application-1', { status: 'OFFERED' }))
+      .rejects.toBeInstanceOf(NotFoundException);
+    expect(dataSource.transaction).not.toHaveBeenCalled();
   });
 
   it('rejects an invalid stage jump without changing the application or history', async () => {

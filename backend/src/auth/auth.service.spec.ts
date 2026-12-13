@@ -69,14 +69,14 @@ describe('AuthService', () => {
     expect(dataSource.transaction).not.toHaveBeenCalled();
   });
 
-  it.each([USER_ROLES.RECRUITER, USER_ROLES.INTERVIEWER])('creates a public %s account without assigning unrelated organization records', async (role) => {
+  it.each([USER_ROLES.RECRUITER, USER_ROLES.INTERVIEWER])('submits a public %s account for Admin approval without a session token', async (role) => {
     const { service, dataSource, userRepository, profileRepository, jwt } = makeService();
-    const result = await service.registerAccount({ ...registration, role });
+    const result = await service.registerAccount({ ...registration, role, ...(role === USER_ROLES.RECRUITER ? { requestedCompanyName: 'Moonlight' } : {}) });
     expect(dataSource.transaction).toHaveBeenCalledTimes(1);
-    expect(userRepository.create).toHaveBeenCalledWith(expect.objectContaining({ role, status: USER_STATUSES.ACTIVE }));
+    expect(userRepository.create).toHaveBeenCalledWith(expect.objectContaining({ role, status: USER_STATUSES.PENDING }));
     expect(profileRepository.save).not.toHaveBeenCalled();
-    expect(result.user.role).toBe(role);
-    expect(jwt.signAsync).toHaveBeenCalledWith({ sub: accountId, role }, expect.any(Object));
+    expect(result).toEqual({ pendingApproval: true, user: expect.objectContaining({ role, id: accountId }) });
+    expect(jwt.signAsync).not.toHaveBeenCalled();
   });
 
   it('turns a concurrent case-insensitive unique email conflict into a safe conflict response', async () => {
@@ -89,7 +89,7 @@ describe('AuthService', () => {
     await expect(service.registerAccount(registration)).rejects.toThrow('Account claiming requires a separately approved verification process.');
   });
 
-  it.each([USER_STATUSES.PENDING, USER_STATUSES.SUSPENDED])('rejects a %s account even when its password is correct', async (status) => {
+  it.each([USER_STATUSES.PENDING, USER_STATUSES.SUSPENDED, USER_STATUSES.REJECTED])('rejects a %s account even when its password is correct', async (status) => {
     const passwordHash = await hashPassword('correct-password-123');
     const { service } = makeService({ account: { id: accountId, email: 'candidate@example.com', fullName: 'Candidate', passwordHash, role: USER_ROLES.CANDIDATE, status } });
     await expect(service.login({ email: 'candidate@example.com', password: 'correct-password-123', role: USER_ROLES.CANDIDATE })).rejects.toThrow('Invalid email or password.');

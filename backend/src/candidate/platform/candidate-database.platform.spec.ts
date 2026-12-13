@@ -25,7 +25,7 @@ describe('CandidateDatabasePlatform application workflow', () => {
   const applications = { createQueryBuilder: jest.fn() };
   const history = { find: jest.fn() };
   const dataSource = { transaction: jest.fn(), getRepository: jest.fn() };
-  const manager = { getRepository: jest.fn() };
+  const manager = { getRepository: jest.fn(), query: jest.fn().mockResolvedValue([]) };
   const platform = new CandidateDatabasePlatform(
     profiles as never,
     jobs as never,

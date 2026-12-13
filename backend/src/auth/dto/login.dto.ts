@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { IsEmail, IsIn, IsString, MaxLength } from 'class-validator';
-import { USER_ROLES } from '../../common/roles';
+import { USER_ROLES, type UserRole } from '../../common/roles';
 
 export class LoginDto {
   @Transform(({ value }) => typeof value === 'string' ? value.trim().toLowerCase() : value)
@@ -8,8 +8,8 @@ export class LoginDto {
   @MaxLength(254)
   email!: string;
 
-  @IsIn([USER_ROLES.CANDIDATE, USER_ROLES.RECRUITER, USER_ROLES.INTERVIEWER])
-  role!: typeof USER_ROLES.CANDIDATE | typeof USER_ROLES.RECRUITER | typeof USER_ROLES.INTERVIEWER;
+  @IsIn([USER_ROLES.CANDIDATE, USER_ROLES.RECRUITER, USER_ROLES.INTERVIEWER, USER_ROLES.ADMIN])
+  role!: UserRole;
 
   @IsString()
   @MaxLength(128)

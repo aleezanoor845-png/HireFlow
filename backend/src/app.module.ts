@@ -25,6 +25,17 @@ import { InterviewEvaluation1795973049000 } from './database/migrations/17959730
 import { JobRequiredSkillImportance1795973050000 } from './database/migrations/1795973050000-JobRequiredSkillImportance';
 import { InterviewWorkflowOutcomes1795973051000 } from './database/migrations/1795973051000-InterviewWorkflowOutcomes';
 import { InterviewsModule } from './interviews/interviews.module';
+import { AccountApprovalAndOffers1795973052000 } from './database/migrations/1795973052000-AccountApprovalAndOffers';
+import { OfferLetter } from './offers/entities/offer-letter.entity';
+import { AdminModule } from './admin/admin.module';
+import { OffersModule } from './offers/offers.module';
+import { IndustrySkillCatalog1795973053000 } from './database/migrations/1795973053000-IndustrySkillCatalog';
+import { InterviewKit } from './interviews/entities/interview-kit.entity';
+import { InterviewQuestionTemplate } from './interviews/entities/interview-question-template.entity';
+import { InterviewOffersNotifications1795973054000 } from './database/migrations/1795973054000-InterviewOffersNotifications';
+import { Notification } from './notifications/notification.entity';
+import { NotificationsModule } from './notifications/notifications.module';
+import { AssistantModule } from './assistant/assistant.module';
 
 @Module({
   imports: [
@@ -37,8 +48,8 @@ import { InterviewsModule } from './interviews/interviews.module';
         return {
           type: 'postgres' as const,
           url: databaseUrl,
-          entities: [CandidateProfile, CandidateSkill, User, Company, CompanyMembership, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory, Interview, InterviewAssignment, InterviewEvaluation],
-          migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000, RecruiterPlatform1795973048000, InterviewEvaluation1795973049000, JobRequiredSkillImportance1795973050000, InterviewWorkflowOutcomes1795973051000],
+          entities: [CandidateProfile, CandidateSkill, User, Company, CompanyMembership, Skill, Job, JobRequiredSkill, Application, ApplicationStageHistory, Interview, InterviewAssignment, InterviewEvaluation, InterviewKit, InterviewQuestionTemplate, OfferLetter, Notification],
+          migrations: [CandidateSchema1795973046000, CreateSharedUsers1795973047000, RecruiterPlatform1795973048000, InterviewEvaluation1795973049000, JobRequiredSkillImportance1795973050000, InterviewWorkflowOutcomes1795973051000, AccountApprovalAndOffers1795973052000, IndustrySkillCatalog1795973053000, InterviewOffersNotifications1795973054000],
           synchronize: false,
           migrationsRun: false,
         };
@@ -49,6 +60,10 @@ import { InterviewsModule } from './interviews/interviews.module';
     AuthModule,
     RecruiterModule,
     InterviewsModule,
+    AdminModule,
+    OffersModule,
+    NotificationsModule,
+    AssistantModule,
   ],
 })
 export class AppModule {}

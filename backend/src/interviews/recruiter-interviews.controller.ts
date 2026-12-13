@@ -8,6 +8,8 @@ import { USER_ROLES } from '../common/roles';
 import { ScheduleInterviewDto } from './dto/schedule-interview.dto';
 import { UpdateInterviewDto } from './dto/update-interview.dto';
 import { InterviewsService } from './interviews.service';
+import { SaveInterviewKitDto } from './dto/save-interview-kit.dto';
+import { UpdateQuestionTemplateDto } from './dto/update-question-template.dto';
 
 @Controller('recruiter')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -24,6 +26,21 @@ export class RecruiterInterviewsController {
   companyInterviews(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string) {
     return this.interviews.listCompanyInterviews(user.id, companyId);
   }
+
+  @Get('companies/:companyId/interview-kits')
+  kits(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string) { return this.interviews.listInterviewKits(user.id, companyId); }
+
+  @Get('companies/:companyId/interview-question-templates')
+  questionTemplates(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string) { return this.interviews.listQuestionTemplates(user.id, companyId); }
+
+  @Patch('companies/:companyId/interview-question-templates/:templateId')
+  updateQuestionTemplate(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string, @Param('templateId', ParseUUIDPipe) templateId: string, @Body() dto: UpdateQuestionTemplateDto) { return this.interviews.updateQuestionTemplate(user.id, companyId, templateId, dto); }
+
+  @Post('companies/:companyId/interview-kits')
+  saveKit(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string, @Body() dto: SaveInterviewKitDto) { return this.interviews.saveInterviewKit(user.id, companyId, dto); }
+
+  @Patch('companies/:companyId/interview-kits/:kitId')
+  updateKit(@CurrentUser() user: AuthenticatedUser, @Param('companyId', ParseUUIDPipe) companyId: string, @Param('kitId', ParseUUIDPipe) kitId: string, @Body() dto: SaveInterviewKitDto) { return this.interviews.saveInterviewKit(user.id, companyId, dto, kitId); }
 
   @Post('companies/:companyId/applications/:applicationId/interviews')
   schedule(

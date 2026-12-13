@@ -36,6 +36,9 @@ export class Interview {
   @Column({ name: 'meeting_url', type: 'varchar', length: 500, nullable: true })
   meetingUrl!: string | null;
 
+  @Column({ name: 'interview_kit_snapshot', type: 'jsonb', nullable: true })
+  interviewKitSnapshot!: { name: string; roundLabel: string; questions: Array<{ text: string; category?: string; guidance?: string }>; criteria: Array<{ name: string; required: boolean }> } | null;
+
   @Column({ type: 'varchar', length: 16, default: 'SCHEDULED' })
   status!: InterviewStatus;
 

@@ -18,6 +18,13 @@ export class InterviewEvaluation {
   @Column({ type: 'text' })
   feedback!: string;
 
+  @Column({ name: 'criterion_ratings', type: 'jsonb', default: () => "'[]'::jsonb" })
+  criterionRatings!: Array<{ criterion: string; rating: number; feedback?: string }>;
+
+  @Column({ type: 'text', default: '' }) strengths!: string;
+  @Column({ type: 'text', default: '' }) concerns!: string;
+  @Column({ type: 'varchar', length: 20, default: 'HOLD' }) recommendation!: 'STRONG_HIRE' | 'HIRE' | 'HOLD' | 'NO_HIRE';
+
   @CreateDateColumn({ name: 'submitted_at', type: 'timestamptz' })
   submittedAt!: Date;
 }

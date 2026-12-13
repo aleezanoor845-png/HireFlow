@@ -9,6 +9,7 @@
     "seed:local-demo": "ts-node src/database/seeds/seed-local-demo.ts",
     "seed:shared-demo": "ts-node src/database/seeds/seed-shared-demo.ts",
     "seed:local-candidate-demo": "ts-node src/database/seeds/seed-candidate-demo.ts",
+    "admin:provision": "ts-node src/database/provision-admin.ts",
     "test": "jest --runInBand",
     "migration:run": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:run",
     "migration:revert": "typeorm-ts-node-commonjs -d src/database/data-source.ts migration:revert"
@@ -23,6 +24,7 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
     "dotenv": "^16.4.7",
+    "openai": "^7.74.0",
     "pg": "^8.13.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",

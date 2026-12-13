@@ -10,6 +10,8 @@ describe('InterviewsService', () => {
   const assignments = { findOneBy: jest.fn(), find: jest.fn() };
   const interviews = { findOneBy: jest.fn(), save: jest.fn(), createQueryBuilder: jest.fn() };
   const evaluations = { create: jest.fn((value) => value), save: jest.fn(), find: jest.fn() };
+  const kits = { find: jest.fn(), findOneBy: jest.fn(), create: jest.fn((value) => value), save: jest.fn() };
+  const questionTemplates = { createQueryBuilder: jest.fn() };
   const service = new InterviewsService(
     dataSource as never,
     interviews as never,
@@ -18,6 +20,8 @@ describe('InterviewsService', () => {
     memberships as never,
     users as never,
     {} as never,
+    kits as never,
+    questionTemplates as never,
   );
 
   beforeEach(() => jest.clearAllMocks());
@@ -40,6 +44,7 @@ describe('InterviewsService', () => {
     };
     const assignmentRepository = { find: jest.fn().mockResolvedValue([]) };
     const manager = {
+      query: jest.fn().mockResolvedValue([]),
       getRepository: jest.fn((entity: unknown) => entity === Interview ? interviewRepository : assignmentRepository),
     };
     dataSource.transaction.mockImplementation(async (callback: (manager: any) => Promise<unknown>) => callback(manager));
@@ -59,13 +64,11 @@ describe('InterviewsService', () => {
     }));
   });
 
-  it('rejects same-day interview scheduling and accepts a future local calendar day', () => {
-    const offsetMinutes = 5 * 60;
-    const localToday = new Date(Date.now() + offsetMinutes * 60_000).toISOString().slice(0, 10);
-    expect(() => (service as any).parseFutureStart(`${localToday}T23:59:00+05:00`))
-      .toThrow(new ConflictException('Choose an interview date starting tomorrow.'));
-    const localTomorrow = new Date(Date.now() + offsetMinutes * 60_000 + 24 * 60 * 60_000).toISOString().slice(0, 10);
-    expect((service as any).parseFutureStart(`${localTomorrow}T23:59:00+05:00`)).toBeInstanceOf(Date);
+  it('allows a future start time later today and rejects a time that has passed', () => {
+    const laterToday = new Date(Date.now() + 60 * 60_000);
+    expect((service as any).parseFutureStart(laterToday.toISOString())).toEqual(laterToday);
+    expect(() => (service as any).parseFutureStart(new Date(Date.now() - 60_000).toISOString()))
+      .toThrow(new ConflictException('Choose an interview start time in the future.'));
   });
 
   it('does not expose an interview that is not assigned to the requester', async () => {
@@ -76,6 +79,30 @@ describe('InterviewsService', () => {
     expect(evaluations.save).not.toHaveBeenCalled();
   });
 
+  it('locks candidate responses and emits one event only when a response actually changes', async () => {
+    const interview = {
+      id: 'interview-1', applicationId: 'application-1', status: 'SCHEDULED', startsAt: new Date(Date.now() + 60 * 60_000),
+      candidateAvailability: 'PENDING', candidateResponseReason: null, candidateResponseMessage: null,
+    };
+    const repositoryQuery = () => queryBuilder(interview);
+    const interviewRepository = {
+      createQueryBuilder: jest.fn(repositoryQuery),
+      save: jest.fn(async (value) => { value.updatedAt = new Date('2026-12-13T12:00:00Z'); return value; }),
+    };
+    const manager = {
+      getRepository: jest.fn(() => interviewRepository),
+      query: jest.fn(async (sql: string) => sql.includes('SELECT DISTINCT membership.user_id') ? [{ userId: 'recruiter-1' }] : []),
+    };
+    dataSource.transaction.mockImplementation(async (callback: (manager: any) => Promise<unknown>) => callback(manager));
+
+    await service.respondAsCandidate('candidate-1', 'interview-1', { availability: 'ATTENDING' });
+    await service.respondAsCandidate('candidate-1', 'interview-1', { availability: 'ATTENDING' });
+
+    expect(interviewRepository.createQueryBuilder.mock.results[0].value.setLock).toHaveBeenCalledWith('pessimistic_write', undefined, ['interview']);
+    expect(interviewRepository.save).toHaveBeenCalledTimes(1);
+    expect(manager.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO notifications'))).toHaveLength(1);
+  });
+
   it('does not accept an evaluation before the interview is complete', async () => {
     assignments.findOneBy.mockResolvedValue({ interviewId: 'interview-1', interviewerUserId: 'user-1' });
     interviews.findOneBy.mockResolvedValue({ id: 'interview-1', status: 'SCHEDULED' });
@@ -84,10 +111,20 @@ describe('InterviewsService', () => {
     expect(evaluations.save).not.toHaveBeenCalled();
   });
 
+  it('does not accept an evaluation for a legacy completed interview without recorded attendance', async () => {
+    assignments.findOneBy.mockResolvedValue({ interviewId: 'interview-1', interviewerUserId: 'user-1' });
+    interviews.findOneBy.mockResolvedValue({ id: 'interview-1', status: 'COMPLETED', attendanceOutcome: 'PENDING' });
+    await expect(service.submitEvaluation('user-1', 'interview-1', { overallScore: 4, feedback: 'Strong answer.' }))
+      .rejects.toThrow('Record that the candidate attended and the interview was completed before submitting an evaluation.');
+    expect(evaluations.save).not.toHaveBeenCalled();
+  });
+
   it('saves evaluation under the authenticated interviewer identity', async () => {
     assignments.findOneBy.mockResolvedValue({ interviewId: 'interview-1', interviewerUserId: 'user-1' });
     interviews.findOneBy.mockResolvedValue({ id: 'interview-1', status: 'COMPLETED', attendanceOutcome: 'ATTENDED' });
     evaluations.save.mockResolvedValue({ id: 'evaluation-1', submittedAt: new Date('2026-12-04T12:00:00Z'), overallScore: 5, feedback: 'Clear examples.' });
+    const evaluationManager = { getRepository: jest.fn(() => evaluations), query: jest.fn().mockResolvedValue([]) };
+    dataSource.transaction.mockImplementationOnce(async (callback: (manager: any) => Promise<unknown>) => callback(evaluationManager));
     const result = await service.submitEvaluation('user-1', 'interview-1', { overallScore: 5, feedback: ' Clear examples. ' });
     expect(evaluations.create).toHaveBeenCalledWith(expect.objectContaining({
       interviewId: 'interview-1', interviewerUserId: 'user-1', overallScore: 5, feedback: 'Clear examples.',
@@ -96,11 +133,11 @@ describe('InterviewsService', () => {
   });
 
   it('records attendance only for an assigned interviewer and saves the authenticated identity', async () => {
-    const interview = { id: 'interview-1', status: 'SCHEDULED', attendanceOutcome: 'PENDING', startsAt: new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(new Date()) + 'T10:00:00+05:00') };
+    const interview = { id: 'interview-1', status: 'SCHEDULED', attendanceOutcome: 'PENDING', startsAt: new Date(Date.now() - 60_000) };
     const attendanceQuery = queryBuilder(interview);
     const interviewRepository = { createQueryBuilder: jest.fn(() => attendanceQuery), save: jest.fn(async (value) => value) };
     const assignmentRepository = { findOneBy: jest.fn().mockResolvedValue({ interviewId: 'interview-1', interviewerUserId: 'user-1' }) };
-    const manager = { getRepository: jest.fn((entity: unknown) => entity === Interview ? interviewRepository : assignmentRepository) };
+    const manager = { query: jest.fn().mockResolvedValue([]), getRepository: jest.fn((entity: unknown) => entity === Interview ? interviewRepository : assignmentRepository) };
     dataSource.transaction.mockImplementation(async (callback: (manager: any) => Promise<unknown>) => callback(manager));
     const result = await service.recordAttendance('user-1', 'interview-1', 'ATTENDED');
     expect(attendanceQuery.setLock).toHaveBeenCalledWith('pessimistic_write');
@@ -110,12 +147,12 @@ describe('InterviewsService', () => {
     expect(result).toMatchObject({ status: 'COMPLETED', attendanceOutcome: 'ATTENDED' });
   });
 
-  it('does not allow attendance to be recorded before or after the interview date', async () => {
-    const interview = { id: 'interview-1', status: 'SCHEDULED', attendanceOutcome: 'PENDING', startsAt: new Date('2099-01-01T10:00:00+05:00') };
+  it('does not allow attendance to be recorded before the interview starts', async () => {
+    const interview = { id: 'interview-1', status: 'SCHEDULED', attendanceOutcome: 'PENDING', startsAt: new Date(Date.now() + 60 * 60_000) };
     const attendanceQuery = queryBuilder(interview);
     const interviewRepository = { createQueryBuilder: jest.fn(() => attendanceQuery), save: jest.fn() };
     const assignmentRepository = { findOneBy: jest.fn().mockResolvedValue({ interviewId: 'interview-1', interviewerUserId: 'user-1' }) };
-    const manager = { getRepository: jest.fn((entity: unknown) => entity === Interview ? interviewRepository : assignmentRepository) };
+    const manager = { query: jest.fn().mockResolvedValue([]), getRepository: jest.fn((entity: unknown) => entity === Interview ? interviewRepository : assignmentRepository) };
     dataSource.transaction.mockImplementation(async (callback: (manager: any) => Promise<unknown>) => callback(manager));
     await expect(service.recordAttendance('user-1', 'interview-1', 'ATTENDED')).rejects.toBeInstanceOf(ConflictException);
     expect(interviewRepository.save).not.toHaveBeenCalled();

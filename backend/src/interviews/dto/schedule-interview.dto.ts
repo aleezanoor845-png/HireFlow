@@ -35,4 +35,8 @@ export class ScheduleInterviewDto {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   interviewerIds!: string[];
+
+  @IsOptional()
+  @IsUUID()
+  interviewKitId?: string;
 }

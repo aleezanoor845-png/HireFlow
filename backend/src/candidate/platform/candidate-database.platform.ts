@@ -126,6 +126,11 @@ export class CandidateDatabasePlatform extends CandidatePlatformPort {
         const applications = manager.getRepository(Application);
         const created = await applications.save(applications.create({ candidateProfileId: profile.id, jobId: job.id, status: 'APPLIED' }));
         await manager.getRepository(ApplicationStageHistory).save({ applicationId: created.id, changedByUserId: userId, previousStatus: null, newStatus: 'APPLIED', note: null });
+        await manager.query(`INSERT INTO notifications (recipient_user_id, category, notification_type, title, description, reference_type, reference_id, dedupe_key)
+          SELECT membership.user_id, 'APPLICATION', 'APPLICATION_RECEIVED', 'New job application', 'A candidate applied to one of your company roles.', 'APPLICATION', $1, 'application-received:' || $1::text || ':' || membership.user_id::text
+          FROM jobs job JOIN company_memberships membership ON membership.company_id = job.company_id
+          JOIN users recruiter ON recruiter.id = membership.user_id AND recruiter.role = 'RECRUITER' AND recruiter.status = 'ACTIVE'
+          WHERE job.id = $2 ON CONFLICT DO NOTHING`, [created.id, job.id]);
         return created;
       });
       return this.mapApplication({ ...application, jobId: job.id, jobTitle: job.title, companyName: job.companyName }, [{ id: '', previousStatus: null, newStatus: 'APPLIED', note: null, createdAt: application.submittedAt }]);

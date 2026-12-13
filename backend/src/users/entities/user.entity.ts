@@ -22,6 +22,18 @@ export class User {
   @Column({ type: 'varchar', length: 20, default: USER_STATUSES.PENDING })
   status!: UserStatus;
 
+  @Column({ name: 'requested_company_name', type: 'varchar', length: 160, nullable: true })
+  requestedCompanyName!: string | null;
+
+  @Column({ name: 'reviewed_by_user_id', type: 'uuid', nullable: true })
+  reviewedByUserId!: string | null;
+
+  @Column({ name: 'reviewed_at', type: 'timestamptz', nullable: true })
+  reviewedAt!: Date | null;
+
+  @Column({ name: 'review_note', type: 'varchar', length: 1000, nullable: true })
+  reviewNote!: string | null;
+
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt!: Date;
 

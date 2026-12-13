@@ -1,7 +1,8 @@
-import { Transform } from 'class-transformer';
-import { ArrayUnique, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, Validate } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { ArrayUnique, IsArray, IsDateString, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, MinLength, Validate, ValidateNested } from 'class-validator';
 import { isValidApplicationDeadline } from './application-deadline.validator';
 import type { EmploymentType, JobStatus, WorkMode } from '../entities/job.entity';
+import { JobSkillRequirementDto, skillRequirementKey } from './job-skill-requirement.dto';
 
 export class UpdateJobDto {
   @IsOptional()
@@ -51,4 +52,7 @@ export class UpdateJobDto {
   @ArrayUnique()
   @IsUUID('all', { each: true })
   requiredSkillIds?: string[];
+
+  @IsOptional() @IsArray() @ArrayUnique(skillRequirementKey) @ValidateNested({ each: true }) @Type(() => JobSkillRequirementDto)
+  skillRequirements?: JobSkillRequirementDto[];
 }
