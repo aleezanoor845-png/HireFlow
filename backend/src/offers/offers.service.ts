@@ -62,7 +62,7 @@ export class OffersService {
       await offers.save(offer);
       await manager.query('INSERT INTO offer_status_history (offer_id, changed_by_user_id, previous_status, new_status) VALUES ($1,$2,$3,$4)', [offer.id, userId, 'PENDING', status]);
       await manager.query(`INSERT INTO notifications (recipient_user_id, category, notification_type, title, description, reference_type, reference_id, dedupe_key)
-        SELECT membership.user_id, 'OFFER', 'OFFER_RESPONSE', 'Candidate responded to an offer', 'A candidate has responded to an offer.', 'OFFER', $1, 'offer-response:' || $1::text
+        SELECT membership.user_id, 'OFFER', 'OFFER_RESPONSE', 'Candidate responded to an offer', 'A candidate has responded to an offer.', 'OFFER', $1::uuid, 'offer-response:' || ($1::uuid)::text
         FROM applications a JOIN jobs j ON j.id = a.job_id JOIN company_memberships membership ON membership.company_id = j.company_id
         JOIN users recruiter ON recruiter.id = membership.user_id AND recruiter.role = 'RECRUITER' AND recruiter.status = 'ACTIVE'
         WHERE a.id = $2 ON CONFLICT DO NOTHING`, [offer.id, offer.applicationId]);
@@ -80,7 +80,7 @@ export class OffersService {
       if (!rows.length) throw new NotFoundException('Pending offer not found for this company.');
       await manager.query("INSERT INTO offer_status_history (offer_id, changed_by_user_id, previous_status, new_status) VALUES ($1,$2,'PENDING','WITHDRAWN')", [offerId, userId]);
       await manager.query(`INSERT INTO notifications (recipient_user_id, category, notification_type, title, description, reference_type, reference_id, dedupe_key)
-        SELECT profile.user_id, 'OFFER', 'OFFER_WITHDRAWN', 'Offer withdrawn', 'The hiring team has withdrawn this offer.', 'OFFER', $1, 'offer-withdrawn:' || $1::text
+        SELECT profile.user_id, 'OFFER', 'OFFER_WITHDRAWN', 'Offer withdrawn', 'The hiring team has withdrawn this offer.', 'OFFER', $1::uuid, 'offer-withdrawn:' || ($1::uuid)::text
         FROM applications a JOIN candidate_profile profile ON profile.id = a.candidate_profile_id WHERE a.id = $2 ON CONFLICT DO NOTHING`, [offerId, rows[0].applicationId]);
       return { id: offerId, status: 'WITHDRAWN' };
     });

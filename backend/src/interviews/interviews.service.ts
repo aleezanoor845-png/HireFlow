@@ -259,7 +259,7 @@ export class InterviewsService {
           criterionRatings: dto.criterionRatings ?? [], strengths: dto.strengths?.trim() ?? '', concerns: dto.concerns?.trim() ?? '', recommendation: dto.recommendation ?? 'HOLD',
         }));
         await manager.query(`INSERT INTO notifications (recipient_user_id, category, notification_type, title, description, reference_type, reference_id, dedupe_key)
-          SELECT DISTINCT membership.user_id, 'EVALUATION', 'EVALUATION_SUBMITTED', 'Interview evaluation submitted', 'An interviewer submitted feedback for an interview.', 'INTERVIEW', $1, 'evaluation-submitted:' || $1::text || ':' || membership.user_id::text
+          SELECT DISTINCT membership.user_id, 'EVALUATION', 'EVALUATION_SUBMITTED', 'Interview evaluation submitted', 'An interviewer submitted feedback for an interview.', 'INTERVIEW', $1::uuid, 'evaluation-submitted:' || ($1::uuid)::text || ':' || membership.user_id::text
           FROM interviews i JOIN applications a ON a.id = i.application_id JOIN jobs j ON j.id = a.job_id JOIN company_memberships membership ON membership.company_id = j.company_id
           JOIN users u ON u.id = membership.user_id AND u.role = 'RECRUITER' AND u.status = 'ACTIVE' WHERE i.id = $1 ON CONFLICT DO NOTHING`, [interviewId]);
         return saved;
